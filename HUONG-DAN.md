@@ -37,20 +37,26 @@ service cloud.firestore {
 **Cách hoạt động:** workflow "Kéo chi phí Facebook" chạy `scripts/fb-sync.js`, đọc chi phí các chiến dịch và ghi vào Firebase.
 - Nhập **ID tài khoản quảng cáo** cho từng khách ở mục Khách hàng (một khách có thể có nhiều ID, cách nhau bằng dấu phẩy).
 - **Tách chi phí theo khách:** khi một tài khoản chạy cho nhiều khách, web nhận chiến dịch có tên trùng đúng tên khách. Chiến dịch không trùng tên thì tính theo **từ khóa Live / Bài viết** điền trong form khách hàng.
-- **Tự điền bảng chi tiêu (mục Khách hàng):** chỉ một lần mỗi ngày, lần đồng bộ đầu tiên từ **10:00 sáng** giờ Việt Nam ghi số chuẩn của hôm qua rồi khóa. Trong ngày, **Tổng quan và link chia sẻ** vẫn hiện số thực kéo từ Facebook (mỗi lần đồng bộ) nhưng số này không được ghi vào bảng chi tiêu của khách.
-- Chạy ngay: github.com/vuvanhaviu-rgb/Web_QL_DongTien/actions/workflows/fb-sync.yml → **Run workflow**.
+- **Tự điền bảng chi tiêu (mục Khách hàng):** chỉ một lần mỗi ngày, lần đồng bộ đầu tiên từ **10:00 sáng** giờ Việt Nam ghi số chuẩn của hôm qua rồi khóa. Trong ngày, **Tổng quan và link chia sẻ** vẫn hiện số thực kéo từ Facebook (khách có link chia sẻ: 15 phút một lần; các khách còn lại: 6 tiếng một lần) nhưng số này không được ghi vào bảng chi tiêu của khách.
+- Chạy ngay: github.com/vuvanhaviu-rgb/Web_QL_DongTien/actions/workflows/fb-sync.yml → **Run workflow**. Chạy tay bình thường chỉ kéo khách có link chia sẻ và khách đang lỗi; muốn kéo luôn **tất cả khách và thông tin tài khoản quảng cáo** thì tick ô **all**; tick **full** để quét lại cả 40 ngày (cũng kéo tất cả).
 
-**Lịch chạy định kỳ (khoảng 10–15 phút):** lịch tự động của GitHub hay bị chậm, nên dùng thêm cron-job.org gọi GitHub:
+**Cách chia lịch kéo dữ liệu:** cron-job.org gọi mỗi 15 phút, mỗi lần máy chủ tự quyết định kéo gì:
+- **Khách đang bật link chia sẻ:** lần nào cũng kéo, nên link của khách luôn mới trong khoảng 15 phút.
+- **Các khách còn lại và thông tin tài khoản quảng cáo (dư nợ, ngưỡng, thẻ):** 6 tiếng một lần, vào lần chạy đầu tiên sau các mốc **4h, 10h, 16h, 22h** giờ Việt Nam. Quét đủ 40 ngày và chốt bảng chi tiêu hôm qua vẫn làm ở mốc 10h như trước. Mốc nào bị lỡ thì lần chạy kế tiếp làm bù.
+- **Khách bị lỗi** (ví dụ Facebook báo lỗi tạm thời) được thử lại ở lần chạy 15 phút sau, không phải chờ 6 tiếng. Banner lỗi trên web tự mất khi hết lỗi.
+- Không cần đổi gì ở cron-job.org: vẫn gọi mỗi 15 phút như cũ. Ở mục Thống kê, khung "Link đang bật chia sẻ" hiện giờ máy chủ kiểm tra gần nhất và giờ kéo đủ tất cả khách gần nhất.
+
+**Lịch chạy định kỳ (mỗi 15 phút):** lịch tự động của GitHub hay bị chậm, nên dùng thêm cron-job.org gọi GitHub:
 - URL: `https://api.github.com/repos/vuvanhaviu-rgb/Web_QL_DongTien/actions/workflows/fb-sync.yml/dispatches`
 - Phương thức POST, body `{"ref":"main"}`
 - Headers: `Authorization: Bearer <mã GitHub chỉ có quyền Actions của kho này>`, `Accept: application/vnd.github+json`, `Content-Type: application/json`
-- Lịch: mỗi 10 hoặc 15 phút tùy bạn đặt. Kết quả đúng khi Test run báo 204.
+- Lịch: mỗi 15 phút. Kết quả đúng khi Test run báo 204.
 - Mã GitHub nằm ở github.com/settings/personal-access-tokens. Nếu lộ mã, bấm **Regenerate token** rồi dán mã mới vào cron-job.org.
 
 **Đổi mã Facebook (`FB_TOKEN`):** Business Settings → Người dùng hệ thống → Tạo mã, tick `ads_read`, `ads_management`, `business_management`. Dán vào GitHub Secrets, ghi đè `FB_TOKEN`. Không gửi mã vào chat hay file công khai.
 
 ## 5. Mục Quản lý TKQC Meta
-- **Bảng tài khoản quảng cáo:** dư nợ hiện tại và 4 số cuối thẻ lấy tự động từ Facebook. **Ngưỡng thanh toán** và **ngày thanh toán dự kiến** Facebook không trả về, nên bạn tự nhập từ Ads Manager → Thanh toán. Ô nào chưa có dữ liệu hiện "Chưa xác định", web không tự đoán.
+- **Bảng tài khoản quảng cáo:** dư nợ hiện tại và 4 số cuối thẻ lấy tự động từ Facebook, cập nhật 6 tiếng một lần (cần số mới ngay thì chạy tay "Kéo chi phí Facebook" có tick **all**). **Ngưỡng thanh toán** và **ngày thanh toán dự kiến** Facebook không trả về, nên bạn tự nhập từ Ads Manager → Thanh toán. Ô nào chưa có dữ liệu hiện "Chưa xác định", web không tự đoán.
 - **Cảnh báo:** báo "Sắp chạm ngưỡng" khi còn dưới 20% ngưỡng, "Đã chạm ngưỡng" khi dư nợ ≥ ngưỡng.
 - **Ô chỉ số:** Dư nợ hiện tại, Tổng ngưỡng, Số dư ngưỡng còn lại (ngưỡng − dư nợ), Số dư ngân hàng (bạn nhập), Phí thanh toán (dư nợ × 1,1%), Tổng dư nợ khách hàng, và **Số dư thực tế = Số dư ngân hàng − Dư nợ − Phí + Dư nợ khách hàng**.
 - **Danh sách công nợ khách:** lấy từ bảng chi tiêu từng khách. Còn nợ = (chi phí quảng cáo + phí dịch vụ) − số khách đã chuyển. **Quá hạn** là khách còn nợ và có dòng chưa thanh toán từ 3 ngày trở lên. Mục **Thống kê** cũng dùng cùng nguồn số liệu này.
@@ -109,7 +115,7 @@ Mỗi thẻ hiện tên riêng trên tab, ví dụ "Tổng quan · VH Agency". K
 ## 15. Bảng chiến dịch trên link chia sẻ (có chỉ số quảng cáo)
 - Bảng "Chiến dịch đang chạy" trên link khách có các cột: **Chiến dịch · Ngày tạo · Ngày kết thúc · Phân phối · Ngân sách · Người tiếp cận · Lượt hiển thị · Lượt xem · Chi phí trên lượt xem · Số tiền đã chi tiêu**. Dòng cuối là tổng của ngày đang chọn.
 - Muốn bớt cột cho khách nào: vào **Khách hàng → chọn khách** (đã bật link chia sẻ), dưới ô link có nhóm tick **"Cột hiện trên bảng chiến dịch của khách"**; bỏ tick cột nào thì cột đó biến mất khỏi link của khách đó. Cột Chiến dịch và Số tiền đã chi tiêu luôn có.
-- Số lấy từ Facebook cùng lần đồng bộ chi phí (đã có quyền ads_read, không cần đổi token). Có số sau khoảng 15 phút; các ngày cũ trong 7 ngày hiện "—" đến lần quét đủ lúc 10h sáng (hoặc chạy tay "Kéo chi phí Facebook" có tick full).
+- Số lấy từ Facebook cùng lần đồng bộ chi phí (đã có quyền ads_read, không cần đổi token). Khách bật link chia sẻ có số mới sau khoảng 15 phút; các ngày cũ trong 7 ngày hiện "—" đến lần quét đủ lúc 10h sáng (hoặc chạy tay "Kéo chi phí Facebook" có tick full).
 - Ý nghĩa: **Ngày kết thúc** để trống ở Facebook thì hiện "Đang diễn ra"; **Phân phối** là trạng thái hiện tại của chiến dịch (Đang chạy, Đã tắt…); **Ngân sách** là ngân sách ngày hoặc trọn đời của chiến dịch (nếu đặt ở nhóm quảng cáo thì cộng các nhóm đang bật); **Lượt xem** là lượt xem video 3 giây; **Chi phí trên lượt xem** = số tiền chi tiêu ÷ lượt xem; **Người tiếp cận** ở dòng tổng không phải tổng cộng các dòng: một người xem nhiều chiến dịch trong ngày chỉ được tính một lần, nên số tổng nhỏ hơn hoặc bằng tổng các dòng (đúng như Facebook hiển thị). Máy chủ hỏi Facebook số đã loại trùng này cho ngày nào có từ 2 chiến dịch trở lên (ngày chỉ 1 chiến dịch thì lấy thẳng số của chiến dịch đó); nếu Facebook chưa trả lời được thì ô tổng hiện "—" thay vì đoán.
 
 ## 16. Nhật ký chạy trên GitHub (kho công khai)

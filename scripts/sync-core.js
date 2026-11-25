@@ -5,7 +5,24 @@ const API = "https://graph.facebook.com/v21.0";
 // Khách chỉ ghi bằng mã ngẫu nhiên (mở web ở địa chỉ #khach-hang/<mã> để biết khách nào); số dài trong thông báo lỗi bị che.
 const hideNum = m => String(m || "").replace(/\d{6,}/g, "…");
 
-module.exports = async function runSync(db, OPT) {
+// Giờ Việt Nam (UTC+7), vì máy chạy GitHub dùng giờ UTC
+const VN = ms => new Date(ms + 7 * 3600e3);
+const ymd = d => d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0") + "-" + String(d.getUTCDate()).padStart(2, "0");
+
+// LỊCH KÉO DỮ LIỆU. Máy chủ được gọi mỗi 15 phút (cron-job.org), mỗi lần tự quyết định kéo gì:
+//  - Lượt "link chia sẻ" (mọi lần): chỉ khách đang bật link chia sẻ, cộng khách bị lỗi ở lần trước (để thử lại). Link của khách luôn mới trong khoảng 15 phút.
+//  - Lượt "tất cả" (6 tiếng một lần): lần chạy đầu tiên của mỗi khung 04h, 10h, 16h, 22h giờ Việt Nam kéo TẤT CẢ khách và thông tin các tài khoản quảng cáo.
+//    Khung 10h còn quét lại cả khoảng ngày và dọn số cũ (như trước đây). Chạy tay có tick "all" hoặc "full" cũng là lượt "tất cả".
+// Khung nào chưa có lượt "tất cả" thì lần chạy đầu tiên sau đó làm bù, nên bị lỡ vài lần gọi cũng không sao.
+const SLOT_MS = 6 * 3600e3;
+const slotOf = ms => Math.floor((ms + 3 * 3600e3) / SLOT_MS); // số thứ tự của khung 6 tiếng; mỗi khung bắt đầu lúc 04h, 10h, 16h hoặc 22h giờ VN
+function plan(prev, nowMs, opt) {
+  const slot = slotOf(nowMs), due = !prev || prev.slot !== slot;           // due: khung này chưa có lượt "tất cả" nào
+  const startHour = VN(slot * SLOT_MS - 3 * 3600e3).getUTCHours();          // giờ VN lúc khung bắt đầu
+  return { slot, all: opt.full === true || opt.all === true || due, sweep: opt.full === true || (due && startHour === 10) };
+}
+
+async function runSync(db, OPT) {
 const TOKEN = OPT.token;
 const DAYS = Math.min(1100, Math.max(2, Number(OPT.days) || 40));       // quét lại N ngày gần nhất khi chạy chế độ đủ
 const LIVE_WORDS = String(OPT.liveWord || "live, livestream").toLowerCase().split(",").map(x => x.trim()).filter(Boolean); // tên chiến dịch có một trong các chữ này => Live
@@ -24,10 +41,6 @@ async function accountInfo(acct) {
   try { const n = await g(`act_${acct}?fields=next_bill_date`); if (n.next_bill_date) info.nextBill = String(n.next_bill_date).slice(0, 10); } catch (e) { /* chưa có dữ liệu: để trống */ }
   return info;
 }
-
-// Giờ Việt Nam (UTC+7), vì máy chạy GitHub dùng giờ UTC
-const VN = ms => new Date(ms + 7 * 3600e3);
-const ymd = d => d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0") + "-" + String(d.getUTCDate()).padStart(2, "0");
 
 async function insights(acct, since, until) {
   let url = `${API}/act_${acct}/insights?level=campaign&fields=campaign_id,campaign_name,spend,impressions,reach,actions&time_increment=1`
@@ -155,19 +168,27 @@ async function main() {
   const stable = v => JSON.stringify(v, (k, x) => x && typeof x === "object" && !Array.isArray(x) ? Object.keys(x).sort().reduce((a, y) => (a[y] = x[y], a), {}) : x);
   const nowVN = VN(Date.now()), now = nowVN;
   // Để không vượt hạn mức miễn phí của Firebase: lần chạy thường chỉ quét hôm qua và hôm nay.
-  // Quét đủ cả khoảng ngày (và dọn số cũ) chỉ khi: chạy tay có tick "full", hoặc lần chạy đầu tiên sau 10:00 sáng giờ Việt Nam.
+  // Quét đủ cả khoảng ngày (và dọn số cũ) chỉ khi: chạy tay có tick "full", hoặc lượt "tất cả" đầu tiên của khung 10h sáng giờ Việt Nam (xem hàm plan).
   const since7 = ymd(VN(Date.now() - 6 * 864e5)); // tên chiến dịch chỉ lưu cho 7 ngày gần nhất
   const ONLY = Array.isArray(OPT.only) && OPT.only.length ? new Set(OPT.only) : null; // chỉ làm mới một số khách (khách bấm nút Làm mới trên link chia sẻ)
-  const FULL = !ONLY && OPT.full === true || (nowVN.getUTCHours() === 10 && nowVN.getUTCMinutes() < 10);
+  // dấu mốc lần chạy trước (do máy chủ ghi): lượt "tất cả" gần nhất, khách và tài khoản bị lỗi cần thử lại, ngày đã chốt bảng chi tiêu
+  const prevMark = ONLY ? {} : await db.collection("fbaccounts").doc("__sync").get().then(x => x.exists ? x.data() : {}).catch(() => ({}));
+  const P = ONLY ? { slot: slotOf(Date.now()), all: false, sweep: false } : plan(prevMark, Date.now(), OPT);
+  const FULL = P.sweep;
   const from = VN(Date.now() - ((FULL ? DAYS : 2) - 1) * 864e5);
   console.log(FULL ? "Chế độ quét đủ" : "Chế độ nhanh (hôm qua và hôm nay)");
   const since = ymd(from), until = ymd(now), yesterday = ymd(VN(Date.now() - 864e5));
-  const pastTen = nowVN.getUTCHours() >= 10; // từ 10h sáng giờ Việt Nam: chốt chi phí hôm qua // từ 10h sáng giờ Việt Nam: chốt chi phí hôm qua vào bảng chi tiêu
+  const pastTen = nowVN.getUTCHours() >= 10; // từ 10h sáng giờ Việt Nam: chốt chi phí hôm qua vào bảng chi tiêu
   const snap = await db.collection("customers").get();
   let ok = 0, fail = 0;
   const errs = []; // lỗi của lượt chạy này, ghi vào dấu mốc để web cảnh báo
+  const failedIds = new Set(); // khách lỗi ở lượt này: lượt link chia sẻ kế tiếp (15 phút sau) kéo lại những khách này, không chờ 6 tiếng
+  const retryPrev = new Set(Array.isArray(prevMark.retry) ? prevMark.retry : []), accRetryPrev = new Set(Array.isArray(prevMark.accRetry) ? prevMark.accRetry : []);
+  // SUB: tập khách được kéo ở lượt "link chia sẻ" (khách bật link + khách lỗi lần trước); null = kéo tất cả khách
+  const SUB = ONLY || P.all ? null : new Set(snap.docs.filter(c => c.data().shareToken || retryPrev.has(c.id)).map(c => c.id));
+  if (!ONLY) console.log(SUB ? `Lượt link chia sẻ: kéo ${SUB.size}/${snap.size} khách (${snap.docs.filter(c => retryPrev.has(c.id)).length} khách thử lại sau lỗi).`
+    : `Lượt tất cả khách (${OPT.full === true || OPT.all === true ? "chạy tay" : "mỗi 6 tiếng"}): kéo ${snap.size} khách và thông tin tài khoản quảng cáo.`);
   // dấu "hôm nay đã chốt xong": đã chốt bảng chi tiêu của hôm qua thì các lần đồng bộ sau trong ngày bỏ qua hẳn bước này (đỡ đọc lặp lại)
-  const prevMark = await db.collection("fbaccounts").doc("__sync").get().then(x => x.exists ? x.data() : {}).catch(() => ({}));
   const ledgerDone = ONLY ? true : (pastTen && OPT.full !== true && prevMark.ledgerDay === yesterday); // làm mới theo yêu cầu không đụng vào bảng chi tiêu
   if (ledgerDone) console.log("Bảng chi tiêu hôm qua đã chốt, bỏ qua bước chốt.");
   const one = async c => {
@@ -244,18 +265,20 @@ async function main() {
       }
       console.log(`OK  mã ${c.id}: ${Object.keys(by).length} ngày`);
       ok++;
-    } catch (e) { console.error(`LỖI mã ${c.id}: ${hideNum(e.message)}`); errs.push(String(e.message).slice(0, 200)); fail++; }
+    } catch (e) { console.error(`LỖI mã ${c.id}: ${hideNum(e.message)}`); errs.push(String(e.message).slice(0, 200)); fail++; failedIds.add(c.id); }
   };
-  const queue = snap.docs.filter(c => !ONLY || ONLY.has(c.id));
+  const queue = snap.docs.filter(c => (!ONLY || ONLY.has(c.id)) && (!SUB || SUB.has(c.id)));
   await Promise.all(Array.from({ length: 5 }, async () => { while (queue.length) await one(queue.shift()); }));
+  // Thông tin tài khoản quảng cáo (dư nợ, ngưỡng, thẻ): chỉ kéo ở lượt "tất cả" (6 tiếng một lần), cộng các tài khoản bị lỗi ở lần trước để thử lại
   const accs = {};
   for (const c of snap.docs) for (const a of String(c.data().adAccountId || "").split(/[^0-9]+/).filter(x => x.length >= 5)) (accs[a] = accs[a] || []).push(c.data().name || "");
+  const accTodo = ONLY ? [] : Object.keys(accs).filter(a => P.all || accRetryPrev.has(a)), accFailed = new Set();
   let nTk = 0;
-  for (const a of ONLY ? [] : Object.keys(accs)) {
+  for (const a of accTodo) {
     try { const info = await accountInfo(a); info.customers = accs[a]; await db.collection("fbaccounts").doc(a).set(info, { merge: true }); nTk++; }
-    catch (e) { console.error(`LỖI một tài khoản quảng cáo: ${hideNum(e.message)}`); errs.push(String(e.message).slice(0, 200)); }
+    catch (e) { console.error(`LỖI một tài khoản quảng cáo: ${hideNum(e.message)}`); errs.push(String(e.message).slice(0, 200)); accFailed.add(a); }
   }
-  if (!ONLY) console.log(`Đã cập nhật thông tin ${nTk} tài khoản quảng cáo.`);
+  if (accTodo.length) console.log(`Đã cập nhật thông tin ${nTk} tài khoản quảng cáo.`);
   // Cập nhật luôn link chia sẻ của khách (trang khách xem), để link luôn mới dù bạn không mở web
   let ns = 0, nchk = 0, nerr = "";
   try {
@@ -278,11 +301,24 @@ async function main() {
     console.log(`Link chia sẻ: cập nhật ${ns} link.`);
   } catch (e) { if (e.message !== "__skip") { nerr = e.message; console.error("LỖI cập nhật link chia sẻ: " + hideNum(e.message)); } }
   // ghi dấu mốc để web hiện "máy chủ đã kiểm tra lúc nào" (1 lần ghi mỗi lượt chạy)
-  if (!ONLY) try { await db.collection("fbaccounts").doc("__sync").set({ at: Date.now(), ok, fail, linksChecked: nchk, linksUpdated: ns, linkError: nerr, errors: Array.from(new Set(errs)).slice(0, 3), tokenBad: errs.some(m => /token|oauth|session|expired|permission|authoriz/i.test(m)), ledgerDay: ledgerDone || (pastTen && fail === 0) ? yesterday : (prevMark.ledgerDay || "") }); } catch (e) { console.error("Không ghi được mốc đồng bộ: " + e.message); }
+  // slot/fullAt: khung 6 tiếng và giờ của lượt "tất cả" gần nhất; retry/accRetry: khách và tài khoản lỗi, lượt sau kéo lại (không chờ 6 tiếng)
+  // ledgerDay: bảng chi tiêu hôm qua chỉ được coi là chốt xong khi lượt "tất cả" sau 10h không lỗi khách nào, hoặc lượt thử lại sau lỗi đã hết lỗi.
+  // Lượt "link chia sẻ" thường không tự đánh dấu (nó chỉ kéo một phần khách); chưa đánh dấu thì lượt "tất cả" kế tiếp chốt lại cho đủ.
+  const ledgerOk = pastTen && fail === 0 && (P.all || retryPrev.size > 0);
+  if (!ONLY) try {
+    await db.collection("fbaccounts").doc("__sync").set({
+      at: Date.now(), ok, fail, linksChecked: nchk, linksUpdated: ns, linkError: nerr, errors: Array.from(new Set(errs)).slice(0, 3),
+      tokenBad: errs.some(m => /token|oauth|session|expired|permission|authoriz/i.test(m)), ledgerDay: ledgerDone || ledgerOk ? yesterday : (prevMark.ledgerDay || ""),
+      slot: P.slot, fullAt: P.all ? Date.now() : (prevMark.fullAt || 0), retry: Array.from(failedIds), accRetry: Array.from(accFailed)
+    });
+  } catch (e) { console.error("Không ghi được mốc đồng bộ: " + e.message); }
   console.log(`Xong. Thành công ${ok}, lỗi ${fail}.`);
   if (fail && !ok) throw new Error("Tất cả khách đều lỗi");
   return { ok, fail };
 }
 
 return main();
-};
+}
+
+module.exports = runSync;
+module.exports.plan = plan; // để kiểm tra lịch (không dùng ở chỗ khác)

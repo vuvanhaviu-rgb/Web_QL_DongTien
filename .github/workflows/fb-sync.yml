@@ -2,11 +2,15 @@ name: Kéo chi phí Facebook
 
 on:
   schedule:
-    - cron: "*/10 * * * *"   # mỗi 10 phút
+    - cron: "*/10 * * * *"   # lịch phụ của GitHub (hay chạy trễ). Lịch chính: cron-job.org gọi mỗi 15 phút. Mỗi lần chạy, máy chủ tự quyết định kéo gì (xem scripts/sync-core.js)
   workflow_dispatch:
     inputs:
+      all:
+        description: "Tick để kéo ngay cả khách KHÔNG có link chia sẻ và thông tin tài khoản quảng cáo (bình thường các phần này chỉ kéo 6 tiếng một lần; không tick thì chỉ kéo khách có link chia sẻ và khách đang lỗi)"
+        type: boolean
+        default: false
       full:
-        description: "Tick để quét đủ 30 ngày và dọn số cũ (tốn hạn mức, chỉ dùng khi cần)"
+        description: "Tick để quét đủ 30 ngày và dọn số cũ, kéo luôn tất cả khách (tốn hạn mức, chỉ dùng khi cần)"
         type: boolean
         default: false
       days:
@@ -35,5 +39,6 @@ jobs:
           FB_TOKEN: ${{ secrets.FB_TOKEN }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
           FULL: ${{ inputs.full }}
+          ALL: ${{ inputs.all }}
           SYNC_DAYS: ${{ inputs.days }}
           LIVE_WORD: ${{ vars.LIVE_WORD }}
