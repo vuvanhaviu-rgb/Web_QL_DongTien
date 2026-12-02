@@ -44,6 +44,7 @@ service cloud.firestore {
 - **Khách đang bật link chia sẻ:** lần nào cũng kéo, nên link của khách luôn mới trong khoảng 15 phút.
 - **Các khách còn lại và thông tin tài khoản quảng cáo (dư nợ, ngưỡng, thẻ):** 1 tiếng một lần, vào lần chạy đầu tiên của mỗi giờ (giờ Việt Nam). Quét đủ 40 ngày và chốt bảng chi tiêu hôm qua vẫn làm ở lần chạy đầu tiên sau 10h sáng như trước. Mốc nào bị lỡ thì lần chạy kế tiếp làm bù.
 - **Khách bị lỗi** (ví dụ Facebook báo lỗi tạm thời) được thử lại ở lần chạy 15 phút sau, không phải chờ hết giờ. Banner lỗi trên web tự mất khi hết lỗi.
+- **Bộ đếm thời gian làm mới:** dưới tiêu đề các mục Tổng quan, Spend hiện tại, Chi Tiêu Gửi Khách và TKQC Meta có dòng "tự làm mới sau mm:ss" (khách có link chia sẻ và các khách khác), link của khách cũng hiện "Tự làm mới sau …". Giờ này ước tính theo nhịp của lần chạy gần nhất; khi về 0 sẽ hiện "đang làm mới…", số mới tự hiện, không cần tải lại trang. Nếu máy chủ trễ quá 45 phút thì hiện "đang trễ" (kèm banner cảnh báo).
 - Không cần đổi gì ở cron-job.org: vẫn gọi mỗi 15 phút như cũ. Ở mục Thống kê, khung "Link đang bật chia sẻ" hiện giờ máy chủ kiểm tra gần nhất và giờ kéo đủ tất cả khách gần nhất.
 
 **Lịch chạy định kỳ (mỗi 15 phút):** lịch tự động của GitHub hay bị chậm, nên dùng thêm cron-job.org gọi GitHub:

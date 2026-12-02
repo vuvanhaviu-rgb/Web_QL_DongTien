@@ -545,6 +545,10 @@ table.sp td:first-child,table.sp td:first-child .link{font-size:16px}
 @media (prefers-reduced-motion:reduce){.vrefresh.spin svg{animation:none}}
 .vr-msg{margin:10px 0 0;padding:9px 12px;border-radius:10px;background:var(--surface-2);color:var(--muted);font-size:13px}
 .vr-msg.ok{background:var(--ok-soft);color:var(--ok)}.vr-msg.bad{background:var(--bad-soft);color:var(--bad)}
+.head .rtbar{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;margin:6px 0 0;font-size:12px;color:var(--muted)}
+.rtbar svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+[data-rt]{font-variant-numeric:tabular-nums;color:var(--fg);font-weight:600}
+.live-note [data-rt]{color:inherit}
 .live-note{display:flex;align-items:flex-start;gap:8px;width:fit-content;margin:18px 0 6px auto;padding:8px 12px;border-radius:12px;border:1px solid rgba(22,163,74,.35);font-size:11px;line-height:1.45;color:#475569;text-align:right}
 .live-dot{display:inline-block;margin-top:4px;width:8px;height:8px;border-radius:50%;background:#16a34a;box-shadow:0 0 0 0 rgba(22,163,74,.5);animation:ldot 1.8s infinite;flex:none}
 @keyframes ldot{70%{box-shadow:0 0 0 7px rgba(22,163,74,0)}100%{box-shadow:0 0 0 0 rgba(22,163,74,0)}}
@@ -925,7 +929,8 @@ function syncShares(force){
     var p=sharePayload(c),key=JSON.stringify(p);
     if(!force&&ui.shared[c.shareToken]===key)return;
     ui.shared[c.shareToken]=key;
-    db.collection("shares").doc(c.shareToken).set(Object.assign({},p,{updatedAt:Date.now()})).catch(function(e){delete ui.shared[c.shareToken];toast("Không cập nhật được link chia sẻ: "+((e&&(e.message||e.code))||"lỗi"))});
+    var sy=syncMark();
+    db.collection("shares").doc(c.shareToken).set(Object.assign({},p,{updatedAt:Date.now()},sy&&sy.at?{syncAt:sy.at}:{})).catch(function(e){delete ui.shared[c.shareToken];toast("Không cập nhật được link chia sẻ: "+((e&&(e.message||e.code))||"lỗi"))});
   });
 }
 var shareTimer=null;
@@ -999,7 +1004,7 @@ function viewerHtml(d){
       +'</tbody><tfoot><tr><td>Tổng '+cur.items.length+' chiến dịch</td>'+vm.map(function(m){return '<td class="num">'+(m[0]==="reach"?esc(totReach):m[0]==="imp"||m[0]==="views"||m[0]==="cpv"?esc(colTxt(m[0],tot,true)):"—")+'</td>'}).join("")+'<td class="num">'+num(ct)+'</td></tr></tfoot></table></div><p class="hint">Chi phí quảng cáo chưa gồm phí dịch vụ.'+(cur.items.length>1&&totReach!=="—"&&vm.some(function(m){return m[0]==="reach"})?' Người tiếp cận ở dòng tổng đã loại trùng người giữa các chiến dịch (số của Facebook), nên nhỏ hơn tổng các dòng phía trên.':'')+'</p></section>';
   }
   return '<div class="head"><div><h1>'+esc(d.name||"Chiến dịch đang chạy")+'</h1><p>Các chiến dịch đang chạy</p></div>'+vrefBtn()+'</div>'+vrefMsg()
-    +(campH||emptyBlock("Chưa có chiến dịch đang chạy","Các chiến dịch có chi tiêu sẽ hiện ở đây."))+'<div class="live-note"><i class="live-dot"></i><span>Cập nhật chi tiêu theo thời gian thực'+(upd?'<br>Đổi lần cuối '+esc(upd):'')+'<br>Nhận lúc '+new Date().toLocaleTimeString("vi-VN",{hour:"2-digit",minute:"2-digit",second:"2-digit"})+'</span></div>';;
+    +(campH||emptyBlock("Chưa có chiến dịch đang chạy","Các chiến dịch có chi tiêu sẽ hiện ở đây."))+'<div class="live-note"><i class="live-dot"></i><span>Cập nhật chi tiêu theo thời gian thực'+(upd?'<br>Đổi lần cuối '+esc(upd):'')+'<br>Nhận lúc '+new Date().toLocaleTimeString("vi-VN",{hour:"2-digit",minute:"2-digit",second:"2-digit"})+(function(){var a=rtViewNext(Date.now());return '<span class="rt-v"'+(a===null?' hidden':'')+'><br>Tự làm mới sau <b data-rt="view" role="timer">'+rtText(a,Date.now())+'</b></span>'})()+'</span></div>';;
 }
 async function viewerInit(){
   document.body.classList.add("viewer");
@@ -1695,6 +1700,53 @@ function debtAging(C,bal){
   });
   return{B:B,avg:tsum?Math.round(wsum/tsum*10)/10:0,tsum:tsum};
 }
+/* ---------- bộ đếm thời gian làm mới số Facebook ----------
+   Máy chủ được gọi mỗi 15 phút: lần nào cũng kéo khách có link chia sẻ; lần đầu tiên của mỗi giờ kéo thêm tất cả khách và thông tin tài khoản quảng cáo.
+   Giờ làm mới kế tiếp ước tính theo nhịp của lần chạy gần nhất (dấu mốc __sync: startAt, at, fullAt, fullDur). Số mới tự hiện khi máy chủ ghi xong, không cần tải lại trang. */
+var RT_P=15*60e3,RT_GRACE=5*60e3,RT_LATE=45*60e3;
+function syncMark(){return S.fbaccounts.filter(function(x){return x.id==="__sync"})[0]||null}
+/* kind "link": lần chạy kế tiếp; "all": lần chạy kế tiếp kéo tất cả khách. Trả về giờ dự kiến có số mới, -1 khi máy chủ đang trễ, null khi chưa có mốc */
+function rtNext(kind,now){
+  var sy=syncMark();if(!sy||!sy.at)return null;
+  if(now-sy.at>RT_LATE)return -1;
+  var s0=sy.startAt&&sy.startAt<=sy.at?sy.startAt:sy.at-90e3,d=sy.at-s0,H=0;
+  if(kind==="all"){var h0=Math.floor(now/36e5)*36e5;H=(sy.fullAt||0)>=h0?h0+36e5:h0;if(sy.fullDur>0)d=sy.fullDur}
+  for(var k=1;k<500;k++){var st=s0+k*RT_P;if(st<H)continue;var a=st+d;if(a+RT_GRACE>now)return a}
+  return null;
+}
+/* trang link chia sẻ của khách: đếm theo giờ máy chủ kiểm tra link gần nhất (syncAt trong dữ liệu link) */
+function rtViewNext(now){
+  var t=ui.vdata&&ui.vdata.syncAt;if(!t||now-t>RT_LATE)return null;
+  for(var k=1;k<500;k++){var a=t+k*RT_P;if(a+RT_GRACE>now)return a}
+  return null;
+}
+function rtText(a,now){
+  if(a===null)return"—";if(a===-1)return"đang trễ";
+  var ms=a-now;if(ms<=0)return"đang làm mới…";
+  var sec=Math.ceil(ms/1000),h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s2=sec%60;
+  return (h?h+":"+pad(m):String(m))+":"+pad(s2);
+}
+function rtVal(el,now){var k=el.getAttribute("data-rt");return k==="view"?rtViewNext(now):rtNext(k,now)}
+var RT_IC='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>';
+/* dòng bộ đếm dưới tiêu đề các mục có số kéo từ Facebook */
+var RT_VIEWS={"tong-quan":"both","spend":"both","gui-khach":"both","cong-no":"all"};
+function rtBar(view){
+  var mode=RT_VIEWS[view],sy=syncMark(),now=Date.now();
+  if(!mode||localMode||!sy||!sy.at)return"";
+  var b=function(k){return '<b data-rt="'+k+'" role="timer">'+rtText(rtNext(k,now),now)+'</b>'};
+  return '<p class="rtbar">'+RT_IC+(mode==="all"
+    ?'<span>Thông tin tài khoản quảng cáo tự làm mới sau '+b("all")+'</span>'
+    :'<span>Số Facebook tự làm mới: khách có link chia sẻ sau '+b("link")+'</span><span>· các khách khác sau '+b("all")+'</span>')+'</p>';
+}
+function rtTick(){
+  var els=document.querySelectorAll("[data-rt]");if(!els.length)return;var now=Date.now();
+  for(var i=0;i<els.length;i++){
+    var el=els[i],a=rtVal(el,now),t=rtText(a,now);
+    if(el.getAttribute("data-rt")==="view"){var w=el.closest(".rt-v");if(w)w.hidden=a===null||a===-1}
+    if(el.textContent!==t)el.textContent=t;
+  }
+}
+setInterval(rtTick,1000);
 /* cảnh báo khi đồng bộ Facebook lỗi hoặc đã lâu không chạy (đọc từ dấu mốc __sync do máy chủ ghi) */
 function syncAlert(){
   var sy=S.fbaccounts.filter(function(x){return x.id==="__sync"})[0];if(!sy||!sy.at)return"";
@@ -1706,7 +1758,7 @@ function syncAlert(){
 }
 function sharesPanel(){
   var on=S.customers.filter(function(c){return c.shareToken}),sy=S.fbaccounts.filter(function(x){return x.id==="__sync"})[0],age=sy&&sy.at?Math.round((Date.now()-sy.at)/60000):null;
-  var syH=sy&&sy.at?'<p class="hint">Máy chủ kiểm tra gần nhất lúc <b>'+new Date(sy.at).toLocaleString("vi-VN")+'</b> ('+(age<1?"vừa xong":age+" phút trước")+') · kiểm tra '+(sy.linksChecked||0)+' link, cập nhật '+(sy.linksUpdated||0)+' link vì có số mới'+(sy.linkError?' · <b>lỗi: '+esc(sy.linkError)+'</b>':'')+(age>40?' · <b>quá lâu chưa chạy, kiểm tra cron-job.org</b>':'')+'.'+(sy.fullAt?' Các khách còn lại và thông tin tài khoản quảng cáo kéo 1 tiếng một lần, lần gần nhất lúc <b>'+new Date(sy.fullAt).toLocaleString("vi-VN")+'</b>.':'')+'</p>':'<p class="hint">Chưa có mốc kiểm tra của máy chủ (sẽ hiện sau lần đồng bộ tới).</p>';
+  var syH=sy&&sy.at?'<p class="hint">Máy chủ kiểm tra gần nhất lúc <b>'+new Date(sy.at).toLocaleString("vi-VN")+'</b> ('+(age<1?"vừa xong":age+" phút trước")+') · kiểm tra '+(sy.linksChecked||0)+' link, cập nhật '+(sy.linksUpdated||0)+' link vì có số mới'+(sy.linkError?' · <b>lỗi: '+esc(sy.linkError)+'</b>':'')+(age>40?' · <b>quá lâu chưa chạy, kiểm tra cron-job.org</b>':'')+'. Lần kiểm tra link kế tiếp sau <b data-rt="link" role="timer">'+rtText(rtNext("link",Date.now()),Date.now())+'</b>.'+(sy.fullAt?' Các khách còn lại và thông tin tài khoản quảng cáo kéo 1 tiếng một lần, lần gần nhất lúc <b>'+new Date(sy.fullAt).toLocaleString("vi-VN")+'</b>, lần kế tiếp sau <b data-rt="all" role="timer">'+rtText(rtNext("all",Date.now()),Date.now())+'</b>.':'')+'</p>':'<p class="hint">Chưa có mốc kiểm tra của máy chủ (sẽ hiện sau lần đồng bộ tới).</p>';
   return '<section class="panel"><h2>Link đang bật chia sẻ <small>'+on.length+'/'+S.customers.length+' khách</small></h2>'
     +(on.length?'<div class="list">'+on.map(function(c){return '<div class="row"><div class="l"><button class="link" data-act="goc" data-id="'+esc(c.id)+'">'+esc(c.name)+'</button><span>Khách xem các chiến dịch đang chạy bằng link, không cần đăng nhập</span></div><div class="r"><button class="btn small danger" type="button" data-act="unshare-id" data-id="'+esc(c.id)+'">Tắt chia sẻ</button></div></div>'}).join("")+'</div>':'<p class="hint">Chưa có khách nào được bật link chia sẻ. Bật trong bảng chi tiêu của từng khách.</p>')+syH+'</section>';
 }
@@ -2160,7 +2212,7 @@ function render(){
   if(ae&&ae.dataset&&ae.dataset.cell){cap={row:ae.dataset.row,col:ae.dataset.col,value:ae.value,ss:ae.selectionStart,se:ae.selectionEnd}}
   var oldSc=document.querySelector(".ledscroll"),scTop=oldSc?oldSc.scrollTop:0;
   rendering=true;
-  $("#main").innerHTML='<div class="head"><div><h1>'+esc(r.title)+'</h1>'+(r.sub?'<p>'+esc(r.sub)+'</p>':"")+'</div>'+(r.action||"")+'</div>'+banner+r.html;
+  $("#main").innerHTML='<div class="head"><div><h1>'+esc(r.title)+'</h1>'+(r.sub?'<p>'+esc(r.sub)+'</p>':"")+(ready()?rtBar(ui.view):"")+'</div>'+(r.action||"")+'</div>'+banner+r.html;
 
   (function(){
     tagKpis($("#main"));

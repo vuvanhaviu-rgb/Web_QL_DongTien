@@ -164,6 +164,7 @@ function split(rows, liveKeys, postKeys, nameKey, meta, ids) {
 }
 
 async function main() {
+  const T0 = Date.now(); // giờ bắt đầu lượt chạy: web dùng để ước tính giờ làm mới kế tiếp (bộ đếm thời gian)
   // so sánh không phụ thuộc thứ tự khóa (Firestore trả khóa theo thứ tự chữ cái)
   const stable = v => JSON.stringify(v, (k, x) => x && typeof x === "object" && !Array.isArray(x) ? Object.keys(x).sort().reduce((a, y) => (a[y] = x[y], a), {}) : x);
   const nowVN = VN(Date.now()), now = nowVN;
@@ -294,9 +295,11 @@ async function main() {
       const out = { name: d.name };
       const cols = colsOf(d.shareCols), camps = shareCamps(got, cols);
       if (camps.length) { out.camps = camps; out.cols = cols; }
-      const ref = db.collection("shares").doc(d.shareToken), cur = await ref.get();
-      if (cur.exists) { const o = cur.data(); delete o.updatedAt; delete o.refreshedAt; if (stable(o) === stable(out)) { if (ONLY) await ref.set({ refreshedAt: Date.now() }, { merge: true }); continue; } }
-      await ref.set(Object.assign({}, out, { updatedAt: Date.now() }, ONLY ? { refreshedAt: Date.now() } : {})); ns++;
+      // syncAt: giờ máy chủ kiểm tra link theo lịch (15 phút/lần), trang của khách dùng để đếm ngược tới lần làm mới kế tiếp
+      const ref = db.collection("shares").doc(d.shareToken), cur = await ref.get(), oldSync = cur.exists ? cur.data().syncAt : undefined;
+      const stamp = ONLY ? Object.assign({ refreshedAt: Date.now() }, oldSync ? { syncAt: oldSync } : {}) : { syncAt: Date.now() };
+      if (cur.exists) { const o = cur.data(); delete o.updatedAt; delete o.refreshedAt; delete o.syncAt; if (stable(o) === stable(out)) { await ref.set(stamp, { merge: true }); continue; } }
+      await ref.set(Object.assign({}, out, { updatedAt: Date.now() }, stamp)); ns++;
     }
     console.log(`Link chia sẻ: cập nhật ${ns} link.`);
   } catch (e) { if (e.message !== "__skip") { nerr = e.message; console.error("LỖI cập nhật link chia sẻ: " + hideNum(e.message)); } }
@@ -309,7 +312,8 @@ async function main() {
     await db.collection("fbaccounts").doc("__sync").set({
       at: Date.now(), ok, fail, linksChecked: nchk, linksUpdated: ns, linkError: nerr, errors: Array.from(new Set(errs)).slice(0, 3),
       tokenBad: errs.some(m => /token|oauth|session|expired|permission|authoriz/i.test(m)), ledgerDay: ledgerDone || ledgerOk ? yesterday : (prevMark.ledgerDay || ""),
-      slot: P.slot, fullAt: P.all ? Date.now() : (prevMark.fullAt || 0), retry: Array.from(failedIds), accRetry: Array.from(accFailed)
+      slot: P.slot, fullAt: P.all ? Date.now() : (prevMark.fullAt || 0), retry: Array.from(failedIds), accRetry: Array.from(accFailed),
+      startAt: T0, fullDur: P.all ? Date.now() - T0 : (prevMark.fullDur || 0) // giờ bắt đầu lượt này và thời gian chạy lượt "tất cả" gần nhất (cho bộ đếm trên web)
     });
   } catch (e) { console.error("Không ghi được mốc đồng bộ: " + e.message); }
   console.log(`Xong. Thành công ${ok}, lỗi ${fail}.`);
