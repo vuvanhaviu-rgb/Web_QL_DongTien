@@ -37,13 +37,13 @@ service cloud.firestore {
 **Cách hoạt động:** workflow "Kéo chi phí Facebook" chạy `scripts/fb-sync.js`, đọc chi phí các chiến dịch và ghi vào Firebase.
 - Nhập **ID tài khoản quảng cáo** cho từng khách ở mục Khách hàng (một khách có thể có nhiều ID, cách nhau bằng dấu phẩy).
 - **Tách chi phí theo khách:** khi một tài khoản chạy cho nhiều khách, web nhận chiến dịch có tên trùng đúng tên khách. Chiến dịch không trùng tên thì tính theo **từ khóa Live / Bài viết** điền trong form khách hàng.
-- **Tự điền bảng chi tiêu (mục Khách hàng):** chỉ một lần mỗi ngày, lần đồng bộ đầu tiên từ **10:00 sáng** giờ Việt Nam ghi số chuẩn của hôm qua rồi khóa. Trong ngày, **Tổng quan và link chia sẻ** vẫn hiện số thực kéo từ Facebook (khách có link chia sẻ: 15 phút một lần; các khách còn lại: 6 tiếng một lần) nhưng số này không được ghi vào bảng chi tiêu của khách.
+- **Tự điền bảng chi tiêu (mục Khách hàng):** chỉ một lần mỗi ngày, lần đồng bộ đầu tiên từ **10:00 sáng** giờ Việt Nam ghi số chuẩn của hôm qua rồi khóa. Trong ngày, **Tổng quan và link chia sẻ** vẫn hiện số thực kéo từ Facebook (khách có link chia sẻ: 15 phút một lần; các khách còn lại: 1 tiếng một lần) nhưng số này không được ghi vào bảng chi tiêu của khách.
 - Chạy ngay: github.com/vuvanhaviu-rgb/Web_QL_DongTien/actions/workflows/fb-sync.yml → **Run workflow**. Chạy tay bình thường chỉ kéo khách có link chia sẻ và khách đang lỗi; muốn kéo luôn **tất cả khách và thông tin tài khoản quảng cáo** thì tick ô **all**; tick **full** để quét lại cả 40 ngày (cũng kéo tất cả).
 
 **Cách chia lịch kéo dữ liệu:** cron-job.org gọi mỗi 15 phút, mỗi lần máy chủ tự quyết định kéo gì:
 - **Khách đang bật link chia sẻ:** lần nào cũng kéo, nên link của khách luôn mới trong khoảng 15 phút.
-- **Các khách còn lại và thông tin tài khoản quảng cáo (dư nợ, ngưỡng, thẻ):** 6 tiếng một lần, vào lần chạy đầu tiên sau các mốc **4h, 10h, 16h, 22h** giờ Việt Nam. Quét đủ 40 ngày và chốt bảng chi tiêu hôm qua vẫn làm ở mốc 10h như trước. Mốc nào bị lỡ thì lần chạy kế tiếp làm bù.
-- **Khách bị lỗi** (ví dụ Facebook báo lỗi tạm thời) được thử lại ở lần chạy 15 phút sau, không phải chờ 6 tiếng. Banner lỗi trên web tự mất khi hết lỗi.
+- **Các khách còn lại và thông tin tài khoản quảng cáo (dư nợ, ngưỡng, thẻ):** 1 tiếng một lần, vào lần chạy đầu tiên của mỗi giờ (giờ Việt Nam). Quét đủ 40 ngày và chốt bảng chi tiêu hôm qua vẫn làm ở lần chạy đầu tiên sau 10h sáng như trước. Mốc nào bị lỡ thì lần chạy kế tiếp làm bù.
+- **Khách bị lỗi** (ví dụ Facebook báo lỗi tạm thời) được thử lại ở lần chạy 15 phút sau, không phải chờ hết giờ. Banner lỗi trên web tự mất khi hết lỗi.
 - Không cần đổi gì ở cron-job.org: vẫn gọi mỗi 15 phút như cũ. Ở mục Thống kê, khung "Link đang bật chia sẻ" hiện giờ máy chủ kiểm tra gần nhất và giờ kéo đủ tất cả khách gần nhất.
 
 **Lịch chạy định kỳ (mỗi 15 phút):** lịch tự động của GitHub hay bị chậm, nên dùng thêm cron-job.org gọi GitHub:
@@ -56,7 +56,7 @@ service cloud.firestore {
 **Đổi mã Facebook (`FB_TOKEN`):** Business Settings → Người dùng hệ thống → Tạo mã, tick `ads_read`, `ads_management`, `business_management`. Dán vào GitHub Secrets, ghi đè `FB_TOKEN`. Không gửi mã vào chat hay file công khai.
 
 ## 5. Mục Quản lý TKQC Meta
-- **Bảng tài khoản quảng cáo:** dư nợ hiện tại và 4 số cuối thẻ lấy tự động từ Facebook, cập nhật 6 tiếng một lần (cần số mới ngay thì chạy tay "Kéo chi phí Facebook" có tick **all**). **Ngưỡng thanh toán** và **ngày thanh toán dự kiến** Facebook không trả về, nên bạn tự nhập từ Ads Manager → Thanh toán. Ô nào chưa có dữ liệu hiện "Chưa xác định", web không tự đoán.
+- **Bảng tài khoản quảng cáo:** dư nợ hiện tại và 4 số cuối thẻ lấy tự động từ Facebook, cập nhật 1 tiếng một lần (cần số mới ngay thì chạy tay "Kéo chi phí Facebook" có tick **all**). **Ngưỡng thanh toán** và **ngày thanh toán dự kiến** Facebook không trả về, nên bạn tự nhập từ Ads Manager → Thanh toán. Ô nào chưa có dữ liệu hiện "Chưa xác định", web không tự đoán.
 - **Cảnh báo:** báo "Sắp chạm ngưỡng" khi còn dưới 20% ngưỡng, "Đã chạm ngưỡng" khi dư nợ ≥ ngưỡng.
 - **Ô chỉ số:** Dư nợ hiện tại, Tổng ngưỡng, Số dư ngưỡng còn lại (ngưỡng − dư nợ), Số dư ngân hàng (bạn nhập), Phí thanh toán (dư nợ × 1,1%), Tổng dư nợ khách hàng, và **Số dư thực tế = Số dư ngân hàng − Dư nợ − Phí + Dư nợ khách hàng**.
 - **Danh sách công nợ khách:** lấy từ bảng chi tiêu từng khách. Còn nợ = (chi phí quảng cáo + phí dịch vụ) − số khách đã chuyển. **Quá hạn** là khách còn nợ và có dòng chưa thanh toán từ 3 ngày trở lên. Mục **Thống kê** cũng dùng cùng nguồn số liệu này.

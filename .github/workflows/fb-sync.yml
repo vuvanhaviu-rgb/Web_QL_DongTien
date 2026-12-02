@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       all:
-        description: "Tick để kéo ngay cả khách KHÔNG có link chia sẻ và thông tin tài khoản quảng cáo (bình thường các phần này chỉ kéo 6 tiếng một lần; không tick thì chỉ kéo khách có link chia sẻ và khách đang lỗi)"
+        description: "Tick để kéo ngay cả khách KHÔNG có link chia sẻ và thông tin tài khoản quảng cáo (bình thường các phần này chỉ kéo 1 tiếng một lần; không tick thì chỉ kéo khách có link chia sẻ và khách đang lỗi)"
         type: boolean
         default: false
       full:

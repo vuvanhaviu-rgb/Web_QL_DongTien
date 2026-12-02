@@ -11,14 +11,14 @@ const ymd = d => d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart
 
 // LỊCH KÉO DỮ LIỆU. Máy chủ được gọi mỗi 15 phút (cron-job.org), mỗi lần tự quyết định kéo gì:
 //  - Lượt "link chia sẻ" (mọi lần): chỉ khách đang bật link chia sẻ, cộng khách bị lỗi ở lần trước (để thử lại). Link của khách luôn mới trong khoảng 15 phút.
-//  - Lượt "tất cả" (6 tiếng một lần): lần chạy đầu tiên của mỗi khung 04h, 10h, 16h, 22h giờ Việt Nam kéo TẤT CẢ khách và thông tin các tài khoản quảng cáo.
+//  - Lượt "tất cả" (1 tiếng một lần): lần chạy đầu tiên của mỗi giờ (giờ Việt Nam) kéo TẤT CẢ khách và thông tin các tài khoản quảng cáo.
 //    Khung 10h còn quét lại cả khoảng ngày và dọn số cũ (như trước đây). Chạy tay có tick "all" hoặc "full" cũng là lượt "tất cả".
 // Khung nào chưa có lượt "tất cả" thì lần chạy đầu tiên sau đó làm bù, nên bị lỡ vài lần gọi cũng không sao.
-const SLOT_MS = 6 * 3600e3;
-const slotOf = ms => Math.floor((ms + 3 * 3600e3) / SLOT_MS); // số thứ tự của khung 6 tiếng; mỗi khung bắt đầu lúc 04h, 10h, 16h hoặc 22h giờ VN
+const SLOT_MS = 3600e3;
+const slotOf = ms => Math.floor(ms / SLOT_MS); // số thứ tự của khung 1 tiếng; mỗi khung bắt đầu đúng đầu giờ (giờ VN lệch UTC tròn 7 tiếng nên đầu giờ trùng nhau)
 function plan(prev, nowMs, opt) {
   const slot = slotOf(nowMs), due = !prev || prev.slot !== slot;           // due: khung này chưa có lượt "tất cả" nào
-  const startHour = VN(slot * SLOT_MS - 3 * 3600e3).getUTCHours();          // giờ VN lúc khung bắt đầu
+  const startHour = VN(slot * SLOT_MS).getUTCHours();                       // giờ VN lúc khung bắt đầu
   return { slot, all: opt.full === true || opt.all === true || due, sweep: opt.full === true || (due && startHour === 10) };
 }
 
@@ -182,12 +182,12 @@ async function main() {
   const snap = await db.collection("customers").get();
   let ok = 0, fail = 0;
   const errs = []; // lỗi của lượt chạy này, ghi vào dấu mốc để web cảnh báo
-  const failedIds = new Set(); // khách lỗi ở lượt này: lượt link chia sẻ kế tiếp (15 phút sau) kéo lại những khách này, không chờ 6 tiếng
+  const failedIds = new Set(); // khách lỗi ở lượt này: lượt link chia sẻ kế tiếp (15 phút sau) kéo lại những khách này, không chờ hết giờ
   const retryPrev = new Set(Array.isArray(prevMark.retry) ? prevMark.retry : []), accRetryPrev = new Set(Array.isArray(prevMark.accRetry) ? prevMark.accRetry : []);
   // SUB: tập khách được kéo ở lượt "link chia sẻ" (khách bật link + khách lỗi lần trước); null = kéo tất cả khách
   const SUB = ONLY || P.all ? null : new Set(snap.docs.filter(c => c.data().shareToken || retryPrev.has(c.id)).map(c => c.id));
   if (!ONLY) console.log(SUB ? `Lượt link chia sẻ: kéo ${SUB.size}/${snap.size} khách (${snap.docs.filter(c => retryPrev.has(c.id)).length} khách thử lại sau lỗi).`
-    : `Lượt tất cả khách (${OPT.full === true || OPT.all === true ? "chạy tay" : "mỗi 6 tiếng"}): kéo ${snap.size} khách và thông tin tài khoản quảng cáo.`);
+    : `Lượt tất cả khách (${OPT.full === true || OPT.all === true ? "chạy tay" : "mỗi 1 tiếng"}): kéo ${snap.size} khách và thông tin tài khoản quảng cáo.`);
   // dấu "hôm nay đã chốt xong": đã chốt bảng chi tiêu của hôm qua thì các lần đồng bộ sau trong ngày bỏ qua hẳn bước này (đỡ đọc lặp lại)
   const ledgerDone = ONLY ? true : (pastTen && OPT.full !== true && prevMark.ledgerDay === yesterday); // làm mới theo yêu cầu không đụng vào bảng chi tiêu
   if (ledgerDone) console.log("Bảng chi tiêu hôm qua đã chốt, bỏ qua bước chốt.");
@@ -269,7 +269,7 @@ async function main() {
   };
   const queue = snap.docs.filter(c => (!ONLY || ONLY.has(c.id)) && (!SUB || SUB.has(c.id)));
   await Promise.all(Array.from({ length: 5 }, async () => { while (queue.length) await one(queue.shift()); }));
-  // Thông tin tài khoản quảng cáo (dư nợ, ngưỡng, thẻ): chỉ kéo ở lượt "tất cả" (6 tiếng một lần), cộng các tài khoản bị lỗi ở lần trước để thử lại
+  // Thông tin tài khoản quảng cáo (dư nợ, ngưỡng, thẻ): chỉ kéo ở lượt "tất cả" (1 tiếng một lần), cộng các tài khoản bị lỗi ở lần trước để thử lại
   const accs = {};
   for (const c of snap.docs) for (const a of String(c.data().adAccountId || "").split(/[^0-9]+/).filter(x => x.length >= 5)) (accs[a] = accs[a] || []).push(c.data().name || "");
   const accTodo = ONLY ? [] : Object.keys(accs).filter(a => P.all || accRetryPrev.has(a)), accFailed = new Set();
@@ -301,7 +301,7 @@ async function main() {
     console.log(`Link chia sẻ: cập nhật ${ns} link.`);
   } catch (e) { if (e.message !== "__skip") { nerr = e.message; console.error("LỖI cập nhật link chia sẻ: " + hideNum(e.message)); } }
   // ghi dấu mốc để web hiện "máy chủ đã kiểm tra lúc nào" (1 lần ghi mỗi lượt chạy)
-  // slot/fullAt: khung 6 tiếng và giờ của lượt "tất cả" gần nhất; retry/accRetry: khách và tài khoản lỗi, lượt sau kéo lại (không chờ 6 tiếng)
+  // slot/fullAt: khung 1 tiếng và giờ của lượt "tất cả" gần nhất; retry/accRetry: khách và tài khoản lỗi, lượt sau kéo lại (không chờ hết giờ)
   // ledgerDay: bảng chi tiêu hôm qua chỉ được coi là chốt xong khi lượt "tất cả" sau 10h không lỗi khách nào, hoặc lượt thử lại sau lỗi đã hết lỗi.
   // Lượt "link chia sẻ" thường không tự đánh dấu (nó chỉ kéo một phần khách); chưa đánh dấu thì lượt "tất cả" kế tiếp chốt lại cho đủ.
   const ledgerOk = pastTen && fail === 0 && (P.all || retryPrev.size > 0);
