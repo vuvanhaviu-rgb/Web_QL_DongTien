@@ -1751,8 +1751,21 @@ setInterval(rtTick,1000);
 function syncAlert(){
   var sy=S.fbaccounts.filter(function(x){return x.id==="__sync"})[0];if(!sy||!sy.at)return"";
   var age=Math.round((Date.now()-sy.at)/60000),since=new Date(sy.at).toLocaleString("vi-VN"),errs=sy.errors||[];
-  if(sy.tokenBad)return'<div class="notice warn"><b>Đồng bộ Facebook đang lỗi, số liệu đứng yên từ '+esc(since)+'.</b> Mã Facebook (FB_TOKEN) có thể đã hết hạn hoặc bị thu hồi.'+(errs.length?'<br>Facebook báo: '+esc(errs[0]):'')+'<details><summary>Cách xử lý</summary><ol><li>Tạo mã truy cập Facebook mới (Meta for Developers hoặc Business Manager, quyền ads_read).</li><li>Vào GitHub của dự án, Settings, Secrets and variables, Actions, sửa <b>FB_TOKEN</b> thành mã mới.</li><li>Vào tab Actions, chạy tay "Kéo chi phí Facebook" một lần để kiểm tra. Cảnh báo này tự biến mất khi đồng bộ thành công.</li></ol></details></div>';
-  if(sy.fail>0||errs.length)return'<div class="notice warn"><b>Đồng bộ Facebook có lỗi ở lần chạy lúc '+esc(since)+'</b> ('+(sy.fail||0)+' khách lỗi).'+(errs.length?'<br>'+errs.map(esc).join("<br>"):"")+'<br>Hệ thống sẽ thử lại ở lần chạy tới; cảnh báo tự biến mất khi hết lỗi.</div>';
+  /* token hỏng thật (hết hạn, bị thu hồi, đổi mật khẩu) khác với một tài khoản quảng cáo chưa cấp quyền (#200): web tự phân loại theo nội dung lỗi */
+  var isTok=function(m){return /access token|invalid oauth|session has (been invalidated|expired)|\(#190\)/i.test(String(m||""))};
+  var isPerm=function(m){return !isTok(m)&&/\(#200\)|not grant|permission/i.test(String(m||""))};
+  if(errs.some(isTok))return'<div class="notice warn"><b>Đồng bộ Facebook đang lỗi, số liệu đứng yên từ '+esc(since)+'.</b> Mã Facebook (FB_TOKEN) có thể đã hết hạn hoặc bị thu hồi.'+(errs.length?'<br>Facebook báo: '+esc(errs[0]):'')+'<details><summary>Cách xử lý</summary><ol><li>Tạo mã truy cập Facebook mới (Meta for Developers hoặc Business Manager, quyền ads_read).</li><li>Vào GitHub của dự án, Settings, Secrets and variables, Actions, sửa <b>FB_TOKEN</b> thành mã mới.</li><li>Vào tab Actions, chạy tay "Kéo chi phí Facebook" một lần để kiểm tra. Cảnh báo này tự biến mất khi đồng bộ thành công.</li></ol></details></div>';
+  if(sy.fail>0||errs.length){
+    var fm=sy.failMsg||{},am=sy.accMsg||{};
+    var who=(sy.retry||[]).map(function(id){var c=cust(id);return '<b>'+esc(c?c.name:"(khách đã xóa)")+'</b>'+(fm[id]&&isPerm(fm[id])?" (chưa có quyền đọc tài khoản quảng cáo)":"")}).join(", ");
+    var acc=(sy.accRetry||[]).map(function(a){var x=S.fbaccounts.filter(function(y){return y.id===a})[0];return esc((x&&x.name?x.name+" · ":"")+"ID "+a)}).join(", ");
+    var perm=errs.some(isPerm)||Object.keys(fm).some(function(k){return isPerm(fm[k])})||Object.keys(am).some(function(k){return isPerm(am[k])});
+    return '<div class="notice warn"><b>Đồng bộ Facebook có lỗi ở lần chạy lúc '+esc(since)+'</b> ('+(sy.fail||0)+' khách lỗi'+(sy.ok>0?', các khách khác vẫn cập nhật bình thường':'')+').'
+      +(who?'<br>Khách lỗi: '+who+'.':'')+(acc?'<br>Tài khoản quảng cáo lỗi: '+acc+'.':'')
+      +(perm?'<br><b>Token vẫn dùng được, không cần đổi token.</b> Facebook không cho tài khoản Facebook tạo token đọc tài khoản quảng cáo này.<details><summary>Cách xử lý</summary><ol><li>Kiểm tra lại ID tài khoản quảng cáo đã nhập cho khách (mục Khách hàng, Sửa) có đúng không.</li><li>Nếu đúng: nhờ chủ tài khoản quảng cáo (hoặc quản trị Business Manager của khách) thêm tài khoản Facebook bạn dùng để tạo token vào tài khoản quảng cáo này, ít nhất quyền xem hiệu quả quảng cáo. Nếu token tạo từ System User trong Business Manager thì phải gán tài khoản quảng cáo này cho System User đó.</li><li>Cấp quyền xong không cần tạo token mới: máy chủ tự thử lại mỗi 15 phút, cảnh báo tự biến mất khi đọc được.</li><li>Nếu không còn chạy quảng cáo cho khách này: xóa ID tài khoản quảng cáo khỏi khách để hết cảnh báo.</li></ol></details>':'')
+      +(errs.length?'<br>Facebook báo: '+errs.map(esc).join("<br>"):"")
+      +(perm?'':'<br>Hệ thống sẽ thử lại ở lần chạy tới; cảnh báo tự biến mất khi hết lỗi.')+'</div>';
+  }
   if(age>45)return'<div class="notice warn"><b>Đã '+age+' phút máy chủ chưa đồng bộ</b> (lần cuối '+esc(since)+'). Hãy kiểm tra lịch gọi ở cron-job.org còn chạy không.</div>';
   return"";
 }

@@ -4,6 +4,8 @@ const API = "https://graph.facebook.com/v21.0";
 // Nhật ký chạy trên GitHub Actions nằm ở kho CÔNG KHAI (ai cũng xem được): không in tên khách, mã tài khoản quảng cáo, dư nợ, số thẻ.
 // Khách chỉ ghi bằng mã ngẫu nhiên (mở web ở địa chỉ #khach-hang/<mã> để biết khách nào); số dài trong thông báo lỗi bị che.
 const hideNum = m => String(m || "").replace(/\d{6,}/g, "…");
+// lỗi do chính token (hết hạn, bị thu hồi, phiên bị vô hiệu vì đổi mật khẩu): khác với lỗi một tài khoản quảng cáo chưa cấp quyền
+const isTokenErr = m => /access token|invalid oauth|session has (been invalidated|expired)|\(#190\)/i.test(String(m || ""));
 
 // Giờ Việt Nam (UTC+7), vì máy chạy GitHub dùng giờ UTC
 const VN = ms => new Date(ms + 7 * 3600e3);
@@ -183,6 +185,7 @@ async function main() {
   const snap = await db.collection("customers").get();
   let ok = 0, fail = 0;
   const errs = []; // lỗi của lượt chạy này, ghi vào dấu mốc để web cảnh báo
+  const failMsg = {}, accMsg = {}; // lỗi của từng khách / tài khoản quảng cáo: web hiện tên khách bị lỗi và lý do (chỉ ghi vào dấu mốc, không in ra nhật ký công khai)
   const failedIds = new Set(); // khách lỗi ở lượt này: lượt link chia sẻ kế tiếp (15 phút sau) kéo lại những khách này, không chờ hết giờ
   const retryPrev = new Set(Array.isArray(prevMark.retry) ? prevMark.retry : []), accRetryPrev = new Set(Array.isArray(prevMark.accRetry) ? prevMark.accRetry : []);
   // SUB: tập khách được kéo ở lượt "link chia sẻ" (khách bật link + khách lỗi lần trước); null = kéo tất cả khách
@@ -266,7 +269,7 @@ async function main() {
       }
       console.log(`OK  mã ${c.id}: ${Object.keys(by).length} ngày`);
       ok++;
-    } catch (e) { console.error(`LỖI mã ${c.id}: ${hideNum(e.message)}`); errs.push(String(e.message).slice(0, 200)); fail++; failedIds.add(c.id); }
+    } catch (e) { console.error(`LỖI mã ${c.id}: ${hideNum(e.message)}`); errs.push(String(e.message).slice(0, 200)); fail++; failedIds.add(c.id); failMsg[c.id] = String(e.message).slice(0, 200); }
   };
   const queue = snap.docs.filter(c => (!ONLY || ONLY.has(c.id)) && (!SUB || SUB.has(c.id)));
   await Promise.all(Array.from({ length: 5 }, async () => { while (queue.length) await one(queue.shift()); }));
@@ -277,7 +280,7 @@ async function main() {
   let nTk = 0;
   for (const a of accTodo) {
     try { const info = await accountInfo(a); info.customers = accs[a]; await db.collection("fbaccounts").doc(a).set(info, { merge: true }); nTk++; }
-    catch (e) { console.error(`LỖI một tài khoản quảng cáo: ${hideNum(e.message)}`); errs.push(String(e.message).slice(0, 200)); accFailed.add(a); }
+    catch (e) { console.error(`LỖI một tài khoản quảng cáo: ${hideNum(e.message)}`); errs.push(String(e.message).slice(0, 200)); accFailed.add(a); accMsg[a] = String(e.message).slice(0, 200); }
   }
   if (accTodo.length) console.log(`Đã cập nhật thông tin ${nTk} tài khoản quảng cáo.`);
   // Cập nhật luôn link chia sẻ của khách (trang khách xem), để link luôn mới dù bạn không mở web
@@ -311,7 +314,8 @@ async function main() {
   if (!ONLY) try {
     await db.collection("fbaccounts").doc("__sync").set({
       at: Date.now(), ok, fail, linksChecked: nchk, linksUpdated: ns, linkError: nerr, errors: Array.from(new Set(errs)).slice(0, 3),
-      tokenBad: errs.some(m => /token|oauth|session|expired|permission|authoriz/i.test(m)), ledgerDay: ledgerDone || ledgerOk ? yesterday : (prevMark.ledgerDay || ""),
+      // tokenBad chỉ khi chính token hỏng (hết hạn, bị thu hồi, đổi mật khẩu). Lỗi "(#200) ... NOT grant ... permission" là MỘT tài khoản quảng cáo chưa cấp quyền, token vẫn dùng được.
+      tokenBad: errs.some(isTokenErr), failMsg, accMsg, ledgerDay: ledgerDone || ledgerOk ? yesterday : (prevMark.ledgerDay || ""),
       slot: P.slot, fullAt: P.all ? Date.now() : (prevMark.fullAt || 0), retry: Array.from(failedIds), accRetry: Array.from(accFailed),
       startAt: T0, fullDur: P.all ? Date.now() - T0 : (prevMark.fullDur || 0) // giờ bắt đầu lượt này và thời gian chạy lượt "tất cả" gần nhất (cho bộ đếm trên web)
     });
