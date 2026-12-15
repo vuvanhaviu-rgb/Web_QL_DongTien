@@ -44,7 +44,7 @@ async function accountInfo(acct) {
   return info;
 }
 
-async function insights(acct, since, until) {
+async function insightsOnce(acct, since, until) {
   let url = `${API}/act_${acct}/insights?level=campaign&fields=campaign_id,campaign_name,spend,impressions,reach,actions&time_increment=1`
     + `&time_range=${encodeURIComponent(JSON.stringify({ since, until }))}&limit=500&access_token=${TOKEN}`;
   const rows = [], seen = new Set();
@@ -55,6 +55,34 @@ async function insights(acct, since, until) {
     if (j.error) throw new Error(j.error.message);
     rows.push(...(j.data || []));
     url = j.paging && j.paging.next ? j.paging.next : null;
+  }
+  return rows;
+}
+// Hỏi Facebook cả 40 ngày một lần thì tài khoản nhiều chiến dịch hay bị trả "Service temporarily unavailable" (yêu cầu quá nặng),
+// làm hỏng lượt quét đủ lúc 10h. Nên chia khoảng ngày thành từng đoạn tối đa 10 ngày; đoạn nào vẫn bị lỗi tạm thời thì chia đôi tiếp
+// (tới 1 ngày), đoạn 1 ngày thì chờ rồi thử lại một lần. Lỗi khác (quyền, token...) báo ngay, không thử lại.
+const CHUNK_DAYS = 10;
+const isTransient = m => /temporarily unavailable|unknown error|reduce the amount of data|please retry|try again later|timeout|aborted|fetch failed|\(#1\)|\(#2\)/i.test(String(m || ""));
+const addDay = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+const spanDays = (a, b) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 864e5) + 1;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let extraCalls = 0; // giới hạn số lần chia nhỏ / thử lại trong một lượt chạy để không chạy quá giờ
+async function insightsRange(acct, since, until) {
+  try { return await insightsOnce(acct, since, until); }
+  catch (e) {
+    if (!isTransient(e.message) || extraCalls >= 60) throw e;
+    extraCalls++;
+    const n = spanDays(since, until);
+    if (n <= 1) { await sleep(OPT.retryDelayMs === undefined ? 5000 : OPT.retryDelayMs); return insightsOnce(acct, since, until); }
+    const mid = addDay(since, Math.floor(n / 2) - 1);
+    return (await insightsRange(acct, since, mid)).concat(await insightsRange(acct, addDay(mid, 1), until));
+  }
+}
+async function insights(acct, since, until) {
+  const rows = [];
+  for (let a = since; a <= until; a = addDay(a, CHUNK_DAYS)) {
+    const b = addDay(a, CHUNK_DAYS - 1);
+    rows.push(...await insightsRange(acct, a, b < until ? b : until));
   }
   return rows;
 }
