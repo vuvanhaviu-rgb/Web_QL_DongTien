@@ -1207,6 +1207,26 @@ function vOverview(){
   var _sp=S.spend;S.spend=_sp.concat(liveRows());
   try{return vOverview0()}finally{S.spend=_sp}
 }
+/* Thẻ "Khách chạy Live trong ngày": số khách có chi phí quảng cáo Live trong ngày (bảng chi tiêu + số Facebook chưa chốt),
+   kèm số chiến dịch Live (theo số kéo từ Facebook) và so với ngày trước. Đang xem "Hôm qua" hoặc chọn một ngày thì đếm ngày đó, các tab khác đếm hôm nay. */
+function liveDay(d){
+  var set={},amt=0,camps=0;
+  S.spend.forEach(function(r){if(r.date!==d||!cust(r.customerId))return;var x=spendRow(r);if(x.live>0){set[r.customerId]=1;amt+=x.live}});
+  S.fbspend.forEach(function(f){if(f.date!==d||!set[f.customerId])return;(f.camps||[]).forEach(function(c){if(c.k==="live"&&Number(c.s)>0)camps++})});
+  return{n:Object.keys(set).length,amt:amt,camps:camps};
+}
+function liveCard(d){
+  var a=liveDay(d),pd=new Date(d+"T00:00:00");pd.setDate(pd.getDate()-1);var b=liveDay(ymd(pd));
+  var td=todayStr(),yd=new Date();yd.setDate(yd.getDate()-1);var lb=d===td?"Hôm nay":d===ymd(yd)?"Hôm qua":dmy(d);
+  return '<div class="kpi c-live'+hc("live")+'">'+eyeBtn("live")+'<span>Khách chạy Live trong ngày</span><b>'+a.n+' khách</b><small>'+esc(lb)+(a.camps?' · '+a.camps+' chiến dịch Live':'')+' · Live '+num(a.amt)+' · '+(d===td?'hôm qua':'ngày trước')+' '+b.n+' khách</small></div>';
+}
+/* Thẻ "Số dư khách nạp tiền": tổng tiền khách đã chuyển trước, còn dư sau khi trừ quảng cáo + phí (khách chuyển nhiều hơn số phải trả), tính tới hiện tại */
+function creditCard(){
+  var cr=custCredits(),ks=Object.keys(cr),sum=0,top=null;
+  ks.forEach(function(k){sum+=cr[k];if(!top||cr[k]>cr[top])top=k});
+  var tc=top&&cust(top);
+  return '<div class="kpi c-du'+hc("du")+'">'+eyeBtn("du")+'<span>Số dư khách nạp tiền</span><b>'+vnd(sum)+'</b><small>'+(ks.length?ks.length+' khách còn dư tiền'+(tc?' · nhiều nhất '+esc(tc.name)+' '+vnd(cr[top]):''):'Chưa có khách nào chuyển dư tiền')+'</small></div>';
+}
 function vOverview0(){
   var bal=custBalances(),balSum=0,balN=Object.keys(bal).length;Object.keys(bal).forEach(function(k){balSum+=bal[k]});
   var over=dueSoon();
@@ -1241,6 +1261,7 @@ function vOverview0(){
    +'<div class="kpi c-net'+hc("net")+'">'+eyeBtn("net")+'<span>Fee thực nhận</span><b>'+vnd(P.net)+'</b><small>'+esc(OR[2])+' · Phí dịch vụ − phí ngân hàng</small></div>'
    +'<div class="kpi c-qh '+(over.length?"bad":"")+hc("qh")+'">'+eyeBtn("qh")+'<span>Quá hạn</span><b>'+vnd(overAmt)+'</b><small>'+(over.length?over.length+' khách còn nợ từ '+OVERDUE_DAYS+' ngày trở lên':'Chưa có khách nào quá hạn')+'</small></div>'
    +'<div class="kpi c-kh'+hc("kh")+'">'+eyeBtn("kh")+'<span>Số lượng khách hàng</span><b>'+S.customers.length+'</b><small>'+Object.keys(P.set).length+' khách có chi tiêu · '+esc(OR[2])+'</small></div>'
+   +liveCard(opt==="day"?OR[0]:opt==="yest"?td1:td0)+creditCard()
    +'</div>'+ovChart()+'<div class="grid2">';
   var late=dueSoon();
   h+='<section class="panel'+hc("late")+'"><h2>Cần thu sớm'+eyeBtn("late")+' <small>'+(late.length?late.length+" khách chưa thanh toán từ 3 ngày":"chưa thanh toán từ 3 ngày trở lên")+'</small></h2>';
@@ -1828,8 +1849,8 @@ function vStats(){
 /* ---------- shell ---------- */
 
 /* gán màu (info/ok/bad) và biểu tượng cho từng thẻ KPI theo nhãn */
-var KPI_IC=[[/lợi nhuận/i,"fee"],[/tuổi nợ/i,"gauge"],[/chi tiêu (tb|trung bình)/i,"spend"],[/dự kiến|facebook sắp/i,"debt"],[/chuyển/i,"transfer"],[/chi phí quảng cáo/i,"spend"],[/phí dịch vụ|phí thực nhận/i,"fee"],[/nợ bạn|nợ phát sinh|công nợ|dư nợ|còn phải thanh toán|còn lại trong kỳ/i,"debt"],[/quá hạn/i,"warn"],[/khách mới/i,"userplus"],[/thực nhận/i,"fee"],[/ngưỡng/i,"gauge"],[/số dư ngân hàng/i,"bank"],[/phí thanh toán/i,"percent"],[/số dư thực tế/i,"wallet"],[/tỷ lệ/i,"chart"],[/đã thu/i,"check"],[/live/i,"live"],[/bài viết/i,"post"],[/tổng (chi tiêu|spend)/i,"spend"],[/tổng đã xuất/i,"doc"],[/khách|trung bình/i,"users"]];
-var KPI_OK=/lợi nhuận|thực nhận|đã thu|tỷ lệ|số dư thực tế|chuyển|phí dịch vụ/i;
+var KPI_IC=[[/lợi nhuận/i,"fee"],[/tuổi nợ/i,"gauge"],[/chi tiêu (tb|trung bình)/i,"spend"],[/dự kiến|facebook sắp/i,"debt"],[/chuyển/i,"transfer"],[/chi phí quảng cáo/i,"spend"],[/phí dịch vụ|phí thực nhận/i,"fee"],[/nợ bạn|nợ phát sinh|công nợ|dư nợ|còn phải thanh toán|còn lại trong kỳ/i,"debt"],[/quá hạn/i,"warn"],[/khách mới/i,"userplus"],[/thực nhận/i,"fee"],[/ngưỡng/i,"gauge"],[/số dư ngân hàng/i,"bank"],[/phí thanh toán/i,"percent"],[/số dư thực tế|số dư khách/i,"wallet"],[/tỷ lệ/i,"chart"],[/đã thu/i,"check"],[/live/i,"live"],[/bài viết/i,"post"],[/tổng (chi tiêu|spend)/i,"spend"],[/tổng đã xuất/i,"doc"],[/khách|trung bình/i,"users"]];
+var KPI_OK=/lợi nhuận|thực nhận|đã thu|tỷ lệ|số dư thực tế|số dư khách|chuyển|phí dịch vụ/i;
 function tagKpis(root){
   (root||document).querySelectorAll(".kpis .kpi").forEach(function(k){
     var sp=k.querySelector("span");if(!sp)return;var t=sp.textContent||"",ic="chart";
