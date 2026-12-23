@@ -705,7 +705,8 @@ table.sp td:first-child,table.sp td:first-child .link{font-size:16px}
 .sq-tbl.rb .sq-r.h{height:56px;background:#EEF2F7;border-top:1px solid #D5DBE3;border-bottom:2px solid #C3CCD8;font-size:14px;font-weight:700;color:#1C1E21;text-transform:none}
 .sq-tbl.rb .sq-r.h>span.tcp small{font-size:11px;font-weight:500;color:#5B6472}
 .sq-tbl.rb .sq-r.h>span{white-space:normal;line-height:1.15}
-.sq-tbl.rb .sq-r.t{margin-top:0;height:64px;background:#EEF2F7;border-top:2px solid #C3CCD8;font-size:17px}
+.sq-tbl.rb .sq-r.t{margin-top:0;height:64px;background:#EEF2F7;border-top:2px solid #C3CCD8;font-size:var(--ft,17px)}
+.sq-tbl.rb .sq-r{gap:12px;font-variant-numeric:tabular-nums}
 .sq-tbl.rb .sq-r.t>span:first-child{font-size:15px;white-space:normal;line-height:1.15}
 .sq-tbl.rb .sq-r.nw>span:first-child em{font-size:12px}
 .sq-tbl.rb .sq-r .d{font-size:calc(var(--fs) - 1px)}
@@ -2009,7 +2010,7 @@ function reportData(c,date){
 }
 function reportHtml(c,o){
   o=o||{};
-  var D=reportData(c,o.date),P=payCfg(),dm=function(d){return d.slice(8,10)+"/"+d.slice(5,7)},m=function(v){return num(v)+" ₫"};
+  var D=reportData(c,o.date),P=payCfg(),dm=function(d){return d.slice(8,10)+"/"+d.slice(5,7)},m=function(v){return num(v)+"\u00a0₫"};
   var ydt=new Date(+D.yd.slice(0,4),+D.yd.slice(5,7)-1,+D.yd.slice(8,10)),pct=function(v){return String(v).replace(".",",")+"%"},rate=pct(D.y.tot>0&&D.y.rt>=0&&D.y.rt!==null?D.y.rt:D.rate);
   var sy=S.fbaccounts.filter(function(x){return x.id==="__sync"})[0],ut=new Date(sy&&sy.at?sy.at:Date.now());
   var upd;try{var f=new Intl.DateTimeFormat("vi-VN",{timeZone:"Asia/Ho_Chi_Minh",hour:"2-digit",minute:"2-digit",day:"2-digit",month:"2-digit",year:"numeric",hourCycle:"h23"}).formatToParts(ut),g={};f.forEach(function(p){g[p.type]=p.value});upd=g.hour+":"+g.minute+" · "+g.day+"/"+g.month+"/"+g.year}catch(e){upd=pad(ut.getHours())+":"+pad(ut.getMinutes())+" · "+dmy(ymd(ut))}
@@ -2057,7 +2058,7 @@ function reportHtml(c,o){
       rows+='<div class="sq-r old"><span>'+oldG.length+' ngày cũ hơn</span>'+cL(gl)+cP(gp)+cF(gf,oldG.every(function(r){return r.rt===oldG[0].rt})?oldG[0].rt:null)+'<span class="p">'+num(go)+'</span><span class="d red">'+top.days+'+ ngày</span></div>';
     }
     var nr=shown.length+(oldG?1:0),rh=nr<=3?88:nr<=5?72:nr<=7?60:nr<=8?52:44,fs=nr<=3?21:nr<=5?19:nr<=7?18:16;
-    h+='<section class="sq-tbl rb'+(nr<=7?" fit":"")+'" style="--rh:'+rh+'px;--fs:'+fs+'px;--cols:'+(hasL&&hasP?"100px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.12fr) 124px":"110px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 124px")+'"><div class="sq-th"><h2>Chi tiết các ngày chưa thanh toán</h2><span>Đơn vị: ₫</span></div>'
+    h+='<section class="sq-tbl rb'+(nr<=7?" fit":"")+'" style="--rh:'+rh+'px;--fs:'+fs+'px;--cols:'+(hasL&&hasP?"100px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.12fr) 104px":"108px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 112px")+'"><div class="sq-th"><h2>Chi tiết các ngày chưa thanh toán</h2><span>Đơn vị: ₫</span></div>'
       +'<div class="sq-r h"><span>Ngày</span>'+(hasL?'<span>Live</span>':'')+(hasP?'<span>Bài viết</span>':'')+'<span>Phí DV</span><span class="tcp">Tổng chi phí<small>(Phí ads + Dịch vụ)</small></span><span>Chậm thanh toán</span></div>'
       +rows+'<div class="sq-r t"><span>Tổng '+D.rem.length+' ngày</span>'+cL(sl)+cP(sp)+cF(sf,uni)+'<span class="red">'+num(D.bal)+'</span><span></span></div></section>';
     var info="VH "+custCode(c)+" "+D.td.slice(8,10)+D.td.slice(5,7),
@@ -2197,6 +2198,24 @@ async function qrForExport(c,D){
   try{return{src:await urlToData(url),fallback:false}}
   catch(e){return{src:await urlToData("assets/ma-qr-techcombank.png"),fallback:true}}
 }
+/* Căn cỡ chữ ảnh báo cáo cho vừa ô: số tiền dài (hàng trăm triệu, hàng tỷ) hoặc nhiều cột thì chữ tự nhỏ lại,
+   không để số đè lên nhau. Chạy sau khi font đã tải, trước khi chụp ảnh. */
+function fitW(el){var r=document.createRange();r.selectNodeContents(el);var w=r.getBoundingClientRect().width,cs=getComputedStyle(el);return w>el.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight)+0.5}
+function fitReport(root){
+  if(!root)return;
+  [].forEach.call(root.querySelectorAll(".sq-tbl.rb"),function(t){
+    var body=t.querySelectorAll(".sq-r:not(.h):not(.t)>span"),tot=t.querySelectorAll(".sq-r.t>span");
+    var any=function(L){return [].some.call(L,fitW)};
+    var fs=parseFloat(t.style.getPropertyValue("--fs"))||16;
+    while(fs>12&&any(body)){fs-=0.5;t.style.setProperty("--fs",fs+"px")}
+    var ft=Math.min(17,fs);t.style.setProperty("--ft",ft+"px");
+    while(ft>11&&any(tot)){ft-=0.5;t.style.setProperty("--ft",ft+"px")}
+  });
+  [].forEach.call(root.querySelectorAll(".sq-big,.sq-am span:last-child,.sq-cr strong,.sq-dt,.sq-r.h>span"),function(el){
+    var fs=parseFloat(getComputedStyle(el).fontSize),min=fs*0.6;
+    while(fs>min&&fitW(el)){fs-=0.5;el.style.fontSize=fs+"px"}
+  });
+}
 var rpLast={fallback:0};
 async function reportPng(c){
   await loadHtmlToImage();
@@ -2210,6 +2229,7 @@ async function reportPng(c){
     if(document.fonts&&document.fonts.ready)await document.fonts.ready;
     await Promise.all(Array.prototype.map.call(st.querySelectorAll("img"),function(im){return im.complete&&im.naturalWidth?0:new Promise(function(ok){im.onload=im.onerror=ok})}));
     var node=st.firstChild;
+    fitReport(node);
     return await window.htmlToImage.toPng(node,{pixelRatio:3,width:1080,height:1080,backgroundColor:"#F0F2F5"});
   }finally{st.innerHTML=""}
 }
