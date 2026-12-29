@@ -217,9 +217,11 @@ async function main() {
   const failedIds = new Set(); // khách lỗi ở lượt này: lượt link chia sẻ kế tiếp (15 phút sau) kéo lại những khách này, không chờ hết giờ
   const retryPrev = new Set(Array.isArray(prevMark.retry) ? prevMark.retry : []), accRetryPrev = new Set(Array.isArray(prevMark.accRetry) ? prevMark.accRetry : []);
   // SUB: tập khách được kéo ở lượt "link chia sẻ" (khách bật link + khách lỗi lần trước); null = kéo tất cả khách
-  const SUB = ONLY || P.all ? null : new Set(snap.docs.filter(c => c.data().shareToken || retryPrev.has(c.id)).map(c => c.id));
-  if (!ONLY) console.log(SUB ? `Lượt link chia sẻ: kéo ${SUB.size}/${snap.size} khách (${snap.docs.filter(c => retryPrev.has(c.id)).length} khách thử lại sau lỗi).`
-    : `Lượt tất cả khách (${OPT.full === true || OPT.all === true ? "chạy tay" : "mỗi 1 tiếng"}): kéo ${snap.size} khách và thông tin tài khoản quảng cáo.`);
+  // khách đã xóa trên web (xóa mềm, khôi phục được) không kéo số, không cập nhật link chia sẻ; vẫn giữ trong snap.docs để xét tài khoản dùng chung
+  const activeDocs = snap.docs.filter(c => { const d = c.data(); return !(d.deletedAt || d.hideList === true); });
+  const SUB = ONLY || P.all ? null : new Set(activeDocs.filter(c => c.data().shareToken || retryPrev.has(c.id)).map(c => c.id));
+  if (!ONLY) console.log(SUB ? `Lượt link chia sẻ: kéo ${SUB.size}/${activeDocs.length} khách (${activeDocs.filter(c => retryPrev.has(c.id)).length} khách thử lại sau lỗi).`
+    : `Lượt tất cả khách (${OPT.full === true || OPT.all === true ? "chạy tay" : "mỗi 1 tiếng"}): kéo ${activeDocs.length} khách và thông tin tài khoản quảng cáo.`);
   // dấu "hôm nay đã chốt xong": đã chốt bảng chi tiêu của hôm qua thì các lần đồng bộ sau trong ngày bỏ qua hẳn bước này (đỡ đọc lặp lại)
   const ledgerDone = ONLY ? true : (pastTen && OPT.full !== true && prevMark.ledgerDay === yesterday); // làm mới theo yêu cầu không đụng vào bảng chi tiêu
   if (ledgerDone) console.log("Bảng chi tiêu hôm qua đã chốt, bỏ qua bước chốt.");
@@ -299,11 +301,11 @@ async function main() {
       ok++;
     } catch (e) { console.error(`LỖI mã ${c.id}: ${hideNum(e.message)}`); errs.push(String(e.message).slice(0, 200)); fail++; failedIds.add(c.id); failMsg[c.id] = String(e.message).slice(0, 200); }
   };
-  const queue = snap.docs.filter(c => (!ONLY || ONLY.has(c.id)) && (!SUB || SUB.has(c.id)));
+  const queue = activeDocs.filter(c => (!ONLY || ONLY.has(c.id)) && (!SUB || SUB.has(c.id)));
   await Promise.all(Array.from({ length: 5 }, async () => { while (queue.length) await one(queue.shift()); }));
   // Thông tin tài khoản quảng cáo (dư nợ, ngưỡng, thẻ): chỉ kéo ở lượt "tất cả" (1 tiếng một lần), cộng các tài khoản bị lỗi ở lần trước để thử lại
   const accs = {};
-  for (const c of snap.docs) for (const a of String(c.data().adAccountId || "").split(/[^0-9]+/).filter(x => x.length >= 5)) (accs[a] = accs[a] || []).push(c.data().name || "");
+  for (const c of activeDocs) for (const a of String(c.data().adAccountId || "").split(/[^0-9]+/).filter(x => x.length >= 5)) (accs[a] = accs[a] || []).push(c.data().name || "");
   const accTodo = ONLY ? [] : Object.keys(accs).filter(a => P.all || accRetryPrev.has(a)), accFailed = new Set();
   let nTk = 0;
   for (const a of accTodo) {
@@ -314,7 +316,7 @@ async function main() {
   // Cập nhật luôn link chia sẻ của khách (trang khách xem), để link luôn mới dù bạn không mở web
   let ns = 0, nchk = 0, nerr = "";
   try {
-    for (const c of snap.docs) {
+    for (const c of activeDocs) {
       if (ONLY && !ONLY.has(c.id)) continue;
       const d = c.data(); if (!d.shareToken) continue; // khách không bật link thì bỏ qua hoàn toàn
       if (!String(d.adAccountId || "").replace(/\D/g, "")) { if (ONLY) await db.collection("shares").doc(d.shareToken).set({ refreshedAt: Date.now() }, { merge: true }); continue; } // khách không nối Facebook: số chỉ đổi khi bạn sửa tay (web tự cập nhật link lúc đó)

@@ -392,8 +392,8 @@ td.net,th.net{color:var(--accent);font-weight:700}
   table.custlist td:first-child,table.custlist td:first-child .link{font-size:16px!important}
   table.custlist td.has-credit{background:var(--ok-soft);color:var(--ok);border-radius:8px;padding:6px 8px!important}
   table.custlist .rfbtn{margin:6px 0 0;width:100%;font-size:12px;padding:6px}
-  table.custlist .hidebtn{width:auto;display:inline-flex;gap:6px;padding:0 10px}
-  table.custlist .hidebtn .lb{display:inline}
+  table.custlist .delbtn{width:auto;display:inline-flex;gap:6px;padding:0 10px}
+  table.custlist .delbtn .lb{display:inline}
   table.ledger .rfline{text-align:left;padding:4px 0 0;margin:0}
   /* điện thoại: thẻ Tổng cộng ở đầu danh sách */
   table.custlist tr.tot{background:var(--accent-soft);border-color:var(--accent)}
@@ -434,14 +434,13 @@ table.custlist tr.tot td .sub{display:block;font-weight:500;color:var(--muted)}
 table.custlist tr.tot td.has-debt{color:var(--bad)}
 table.custlist td.has-credit,table.custlist tr.tot td.has-credit{color:var(--ok)}
 table.custlist .rfbtn{display:block;margin:4px 0 0 auto;padding:3px 8px;font-size:10px}
-table.custlist .hidebtn{padding:0;width:30px;display:inline-grid;place-items:center;vertical-align:middle}
-table.custlist .hidebtn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-table.custlist .hidebtn .lb{display:none}
+table.custlist .delbtn{padding:0;width:30px;display:inline-grid;place-items:center;vertical-align:middle;color:var(--bad)}
+table.custlist .delbtn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+table.custlist .delbtn .lb{display:none}
 @media (min-width:701px){table.custlist td{padding-left:8px;padding-right:8px}table.custlist td.act{white-space:nowrap}}
-table.custlist tr.hidrow td{opacity:.55}
-table.custlist tr.hidrow td.act{opacity:1}
-table.custlist .hidtag{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:6px;background:var(--surface-2);border:1px solid var(--line);font-size:10px;font-weight:600;color:var(--muted);vertical-align:middle}
-.tools .btn.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+table.trashlist td.act{white-space:nowrap;text-align:right}
+table.custlist.trashlist th{padding:10px 8px;vertical-align:bottom}
+table.custlist.trashlist th.num,table.custlist.trashlist td.num{text-align:right}
 table.ledger .rfline{all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;margin-top:-4px;padding:0 10px 7px;font-size:10.5px;line-height:1.25;font-weight:600;color:var(--bad);text-align:right;white-space:normal}
 table.ledger .rfline span{white-space:nowrap;font-variant-numeric:tabular-nums}
 table.ledger .rfline:hover{text-decoration:underline}
@@ -801,13 +800,16 @@ var short=function(n){if(n>=1e9)return +(n/1e9).toFixed(1)+" tỷ";if(n>=1e6)ret
 
 var VIEWS=[["tong-quan","Tổng quan"],["spend","Spend hiện tại"],["khach-hang","Khách hàng"],["cong-no","Quản lý TKQC Meta","TKQC Meta"],["gui-khach","Chi Tiêu Gửi Khách"],["lich-su","Payment History"],["bang-gia","Bảng giá"],["thong-ke","Thống kê"],["cai-dat","Cài đặt","Cài đặt","hide"]];
 var COLS=["customers","prices","payments","spend","hidden","fbspend","fbaccounts"];
-var S={customers:[],prices:[],payments:[],spend:[],hidden:[],fbspend:[],fbaccounts:[]};
+var S={customers:[],prices:[],payments:[],spend:[],hidden:[],fbspend:[],fbaccounts:[]};S.custTrash=[];
+/* Khách đã xóa (xóa mềm: deletedAt; hideList là kiểu "ẩn" cũ) nằm riêng ở S.custTrash, không tính ở bất kỳ mục nào cho tới khi khôi phục */
+function isDelC(c){return !!(c&&(c.deletedAt||c.hideList===true))}
+function splitTrash(){var all=S.customers.concat(S.custTrash||[]);S.customers=all.filter(function(c){return!isDelC(c)});S.custTrash=all.filter(isDelC)}
 var loaded={customers:false,prices:false,payments:false,spend:false,hidden:false,fbspend:false,fbaccounts:false};
 var DEFAULT_FEE=10;
 var BANK_FEE=1.1;
 function defaultRate(cid){var c=(S.customers.filter(function(x){return x.id===cid})[0]);return c&&c.feeRate!=null&&c.feeRate!==""?Number(c.feeRate):DEFAULT_FEE}
 var db=null,localMode=false,seq=0;
-var ui={showHid:(function(){try{return localStorage.getItem("cust-showhid")==="1"}catch(e){return false}})(),hid:(function(){try{var v=JSON.parse(localStorage.getItem("ov-hid")||"{}");if(v&&typeof v==="object")return v}catch(e){}return{}})(),csort:(function(){try{var v=JSON.parse(localStorage.getItem("cust-sort")||"null");if(v&&v.k&&(v.d==="asc"||v.d==="desc"))return v}catch(e){}return{k:"",d:""}})(),view:"tong-quan",q:"",cid:"",delArm:"",pendingFocus:null,mopen:{},pend:{},shared:{}};
+var ui={trash:false,hid:(function(){try{var v=JSON.parse(localStorage.getItem("ov-hid")||"{}");if(v&&typeof v==="object")return v}catch(e){}return{}})(),csort:(function(){try{var v=JSON.parse(localStorage.getItem("cust-sort")||"null");if(v&&v.k&&(v.d==="asc"||v.d==="desc"))return v}catch(e){}return{k:"",d:""}})(),view:"tong-quan",q:"",cid:"",delArm:"",pendingFocus:null,mopen:{},pend:{},shared:{}};
 var num=function(n){return (Number(n)||0).toLocaleString("vi-VN")};
 var nz=function(n){return n?num(n):"—"};
 var rendering=false,restoring=false,pointerDown=false,pendingRender=false;
@@ -829,7 +831,7 @@ function withXfLog(id,data){
 async function save(col,id,data){
   if(col==="spend")data=withXfLog(id,data);
   if(localMode){
-    if(id){var i=S[col].findIndex(function(x){return x.id===id});S[col][i]=Object.assign({},S[col][i],data)}
+    if(id){var arr=S[col];if(col==="customers"&&!S.customers.some(function(x){return x.id===id}))arr=S.custTrash;var i=arr.findIndex(function(x){return x.id===id});arr[i]=Object.assign({},arr[i],data)}
     else S[col].push(Object.assign({id:"l"+(++seq),createdAt:Date.now()},data));
     render();return;
   }
@@ -839,8 +841,8 @@ async function save(col,id,data){
   }catch(e){toast("Không lưu được: "+((e&&(e.message||e.code))||"lỗi không rõ"))}
 }
 async function remove(col,id){
-  if(col==="customers"&&!localMode&&db){var cc=cust(id);if(cc&&cc.shareToken){try{await db.collection("shares").doc(cc.shareToken).delete()}catch(e){}}}
-  if(localMode){S[col]=S[col].filter(function(x){return x.id!==id});render();return}
+  if(col==="customers"&&!localMode&&db){var cc=cust(id)||S.custTrash.filter(function(x){return x.id===id})[0];if(cc&&cc.shareToken){try{await db.collection("shares").doc(cc.shareToken).delete()}catch(e){}}}
+  if(localMode){S[col]=S[col].filter(function(x){return x.id!==id});if(col==="customers")S.custTrash=S.custTrash.filter(function(x){return x.id!==id});render();return}
   try{await db.collection(col).doc(id).delete()}catch(e){toast("Không xóa được: "+((e&&(e.message||e.code))||"lỗi không rõ"))}
 }
 async function clearExamples(){
@@ -862,7 +864,7 @@ function bkShow(){
 function bkSave(){
   if(!ready()){toast("Dữ liệu chưa tải xong");return}
   var out={app:"quan-ly-dong-tien",version:1,exportedAt:new Date().toISOString(),data:{}};
-  COLS.forEach(function(c){out.data[c]=S[c].map(function(x){return x})});
+  COLS.forEach(function(c){out.data[c]=(c==="customers"?S.customers.concat(S.custTrash):S[c]).map(function(x){return x})});
   var blob=new Blob([JSON.stringify(out,null,1)],{type:"application/json"});
   var a=document.createElement("a");a.href=URL.createObjectURL(blob);
   a.download="sao-luu-dong-tien-"+todayStr()+".json";document.body.appendChild(a);a.click();
@@ -1083,6 +1085,7 @@ async function init(){
     var q=c==="fbspend"?db.collection(c).where("date",">=",cutoff):db.collection(c);
     q.onSnapshot(function(snap){
       S[c]=snap.docs.map(function(d){return Object.assign({id:d.id},d.data())});
+      if(c==="customers"){S.custTrash=[];splitTrash()}
       loaded[c]=true;render();scheduleShare();
     },function(){loaded[c]=true;render()});
   });
@@ -1322,12 +1325,43 @@ function vOverview0(){
 
 function nz2(n){return n?vnd(n):"—"}
 /* hàng Tổng cộng ở đầu danh sách khách: chỉ cộng Tổng ngân sách, Tổng phí, Còn nợ, Số dư (theo đúng các khách đang hiện, kể cả khi đang tìm kiếm) */
-function custTotals(list,budget,fees,owed,cred,filtered,nHid){
+function custTotals(list,budget,fees,owed,cred,filtered){
   var tb=0,tf=0,to=0,tc=0;
   list.forEach(function(c){tb+=budget[c.id]||0;tf+=fees[c.id]||0;to+=owed[c.id]||0;tc+=cred[c.id]||0});
-  return '<tr class="tot"><td>Tổng cộng'+(filtered?'<span class="sub">đang lọc '+list.length+' khách</span>':'')+(nHid?'<span class="sub">không gồm '+nHid+' khách đã ẩn</span>':'')+'</td><td></td><td></td><td></td><td></td>'
+  return '<tr class="tot"><td>Tổng cộng'+(filtered?'<span class="sub">đang lọc '+list.length+' khách</span>':'')+'</td><td></td><td></td><td></td><td></td>'
     +'<td class="num">'+vnd(tb)+'</td><td class="num">'+vnd(tf)+'</td>'
     +'<td class="num'+(to?' has-debt':'')+'">'+(to?vnd(to):"—")+'</td><td class="num'+(tc?' has-credit':'')+'">'+(tc?vnd(tc):"—")+'</td><td></td></tr>';
+}
+/* số liệu của một khách đã xóa (tính thẳng từ bảng chi tiêu, vì khách đã xóa không còn trong các phép tính chung) */
+function trashInfo(id){var b=0,n=0,last="";S.spend.forEach(function(r){if(r.customerId!==id)return;var x=spendRow(r);b+=x.tot-x.xf;n++;if(r.date>last)last=r.date});return{bal:b,n:n,last:last}}
+function vTrash(){
+  var L=S.custTrash.slice().sort(function(a,b){return(b.deletedAt||0)-(a.deletedAt||0)||String(a.name).localeCompare(String(b.name),"vi")});
+  var h='<div class="tools"><button type="button" class="btn" data-act="trashoff">← Danh sách khách hàng</button></div>';
+  if(!L.length)h+='<div class="tablewrap">'+emptyBlock("Không có khách nào đã xóa","Khách bạn xóa ở danh sách sẽ nằm ở đây và khôi phục được.")+'</div>';
+  else h+='<p class="hint">Khách đã xóa không hiện ở danh sách, không tính vào Tổng quan, Thống kê, công nợ, không kéo số Facebook và link chia sẻ ngừng hoạt động. Bảng chi tiêu vẫn giữ nguyên: bấm <b>Khôi phục</b> là khách trở lại như cũ. <b>Xóa vĩnh viễn</b> xóa hẳn khách và toàn bộ bảng chi tiêu, không lấy lại được.</p>'
+    +'<div class="tablewrap"><table class="custlist trashlist"><thead><tr><th>Tên Khách</th><th>Ngày xóa</th><th class="num">Số dòng chi tiêu</th><th class="num">Còn nợ / Số dư</th><th></th></tr></thead><tbody>'
+    +L.map(function(c){var t=trashInfo(c.id),arm=ui.purgeArm===c.id;
+      return '<tr><td><b>'+esc(c.name)+'</b>'+(c.phone?'<span class="sub">'+esc(c.phone)+'</span>':'')+'</td><td>'+(c.deletedAt?fmtDate(ymd(new Date(c.deletedAt))):'—')+'</td><td class="num">'+t.n+(t.last?'<span class="sub">gần nhất '+fmtDate(t.last)+'</span>':'')+'</td>'
+        +'<td class="num'+(t.bal>=WAIVE_BELOW?' has-debt':t.bal<=-WAIVE_BELOW?' has-credit':'')+'">'+(t.bal>=WAIVE_BELOW?'Nợ '+vnd(t.bal):t.bal<=-WAIVE_BELOW?'Dư '+vnd(-t.bal):'—')+'</td>'
+        +'<td class="act"><button class="btn small primary" data-act="crestore" data-id="'+esc(c.id)+'">Khôi phục</button> <button class="btn small danger'+(arm?' armed':'')+'" data-act="cpurge" data-id="'+esc(c.id)+'">'+(arm?'Bấm lại để xóa hẳn':'Xóa vĩnh viễn')+'</button></td></tr>'}).join("")
+    +'</tbody></table></div>';
+  return{title:"Khách đã xóa",sub:L.length+" khách · khôi phục được",html:h};
+}
+/* xóa mềm: chuyển khách vào mục Khách đã xóa; link chia sẻ ngừng (mã link giữ lại để khôi phục là dùng tiếp) */
+function softDelete(id){
+  var c=cust(id);if(!c)return;
+  save("customers",id,{deletedAt:Date.now(),hideList:false});
+  if(c.shareToken){delete ui.shared[c.shareToken];if(!localMode&&db)db.collection("shares").doc(c.shareToken).delete().catch(function(){})}
+  if(ui.cid===id){ui.cid="";if(/^#khach-hang\//.test(location.hash))history.replaceState(null,"","#khach-hang")}
+  toast("Đã xóa "+c.name+". Khôi phục ở nút “Khách đã xóa”.");
+}
+function confirmDelete(id){
+  var c=cust(id);if(!c)return;var ow=custBalances()[id]||0,cr=custCredits()[id]||0;
+  $("#modal-root").innerHTML='<div class="overlay" data-act="close-bg"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="mt"><h2 id="mt">Xóa khách '+esc(c.name)+'?</h2>'
+    +'<p class="hint">Khách chuyển vào mục <b>Khách đã xóa</b>, bảng chi tiêu giữ nguyên, khôi phục được bất cứ lúc nào. Trong lúc đã xóa, khách không tính vào Tổng quan, Thống kê, công nợ, không kéo số Facebook và link chia sẻ ngừng hoạt động.</p>'
+    +(ow?'<p class="notice warn">Khách đang <b>còn nợ '+vnd(ow)+'</b>: số này sẽ không còn tính trong Tổng công nợ.</p>':'')
+    +(cr?'<p class="notice warn">Khách đang <b>còn dư '+vnd(cr)+'</b> chưa hoàn.</p>':'')
+    +'<div class="foot"><span></span><div class="grp"><button type="button" class="btn" data-act="close">Hủy</button><button type="button" class="btn danger" data-act="cdelok" data-id="'+esc(id)+'">Xóa khách</button></div></div></div></div>';
 }
 function vCustomers(){
   var q=ui.q.trim().toLowerCase();
@@ -1337,10 +1371,8 @@ function vCustomers(){
   owed=custBalances();
   var cred=custCredits(); /* số dư: khách chuyển nhiều hơn quảng cáo + phí, còn lại chưa dùng */
   var linkCell=function(u){u=String(u||"").trim();if(!u)return "—";var href=/^https?:\/\//i.test(u)?u:"https://"+u,txt=u.replace(/^https?:\/\/(www\.)?/i,"");if(txt.length>34)txt=txt.slice(0,32)+"…";return '<a class="ext" href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">'+esc(txt)+'</a>'};
-  /* khách đã ẩn (hideList) không hiện trong danh sách, trừ khi bấm "Hiện khách đã ẩn". Ẩn chỉ để gọn danh sách: số liệu ở các mục khác vẫn tính đủ. */
-  var match=S.customers.filter(function(c){return!q||[c.name,c.contact,c.phone,c.note,c.product,c.pageLink].join(" ").toLowerCase().indexOf(q)>=0});
-  var nHid=match.filter(function(c){return c.hideList}).length,nHidAll=S.customers.filter(function(c){return c.hideList}).length;
-  var list=match.filter(function(c){return ui.showHid||!c.hideList})
+  if(ui.trash)return vTrash();
+  var list=S.customers.filter(function(c){return!q||[c.name,c.contact,c.phone,c.note,c.product,c.pageLink].join(" ").toLowerCase().indexOf(q)>=0})
     .sort(function(a,b){return (budget[b.id]||0)-(budget[a.id]||0)||String(a.name).localeCompare(String(b.name),"vi")});
   /* sắp xếp theo cột (bấm tiêu đề cột): chữ A→Z / Z→A, số cao→thấp / thấp→cao; mặc định xếp theo tổng ngân sách */
   var SKEY={name:function(c){return String(c.name||"")},contact:function(c){return String(c.contact||"")+" "+String(c.phone||"")},page:function(c){return String(c.pageLink||"")},product:function(c){return String(c.product||"")},
@@ -1358,11 +1390,11 @@ function vCustomers(){
   var sopts='<option value="">Sắp xếp: mặc định (tổng ngân sách cao → thấp)</option>'+SCOL.map(function(c){var num0=!!SNUM[c[0]];
     return ['asc','desc'].map(function(d){var sel=cs&&cs.k===c[0]&&cs.d===d?" selected":"",lb=c[1]+": "+(num0?(d==="desc"?"cao → thấp":"thấp → cao"):(d==="asc"?"A → Z":"Z → A"));return '<option value="'+c[0]+'|'+d+'"'+sel+'>'+lb+'</option>'}).join("")}).join("");
   var h='<div class="tools"><input type="search" id="q" placeholder="Tìm theo tên, số điện thoại…" value="'+esc(ui.q)+'" aria-label="Tìm khách hàng"><select id="csel" class="csel" aria-label="Sắp xếp danh sách khách">'+sopts+'</select>'
-    +(nHidAll?'<button type="button" class="btn'+(ui.showHid?' on':'')+'" data-act="showhid" aria-pressed="'+(ui.showHid?'true':'false')+'">'+(ui.showHid?'Ẩn lại khách đã ẩn':'Hiện khách đã ẩn ('+nHidAll+')')+'</button>':'')+'</div>';
+    +(S.custTrash.length?'<button type="button" class="btn" data-act="trashon">Khách đã xóa ('+S.custTrash.length+')</button>':'')+'</div>';
   if(!S.customers.length)h+='<div class="tablewrap">'+emptyBlock("Chưa có khách hàng","Thêm khách hàng đầu tiên để bắt đầu ghi nhận công nợ.",'<button class="btn primary" data-act="add" data-type="customers">Thêm khách hàng</button>')+'</div>';
-  else if(!list.length)h+='<div class="tablewrap">'+(nHid?emptyBlock(q?"Chỉ có khách đã ẩn khớp tìm kiếm":"Tất cả khách đang ẩn",nHid+" khách đã ẩn.",'<button class="btn primary" data-act="showhid">Hiện khách đã ẩn</button>'):emptyBlock("Không tìm thấy","Thử từ khóa khác."))+'</div>';
-  else h+='<div class="tablewrap"><table class="custlist"><thead><tr>'+sth("name","Tên Khách")+sth("contact","Liên hệ")+sth("page","Link Page")+sth("product","Sản Phẩm")+sth("fee","Fee Dịch Vụ","num")+sth("budget","Tổng Ngân Sách","num")+sth("fees","Tổng Phí","num")+sth("owed","Còn nợ","num")+sth("credit","Số dư","num")+'<th></th></tr></thead><tbody>'+custTotals(list,budget,fees,owed,cred,!!q,ui.showHid?0:nHid)
-    +list.map(function(c){return '<tr'+(c.hideList?' class="hidrow"':'')+'><td><button class="link" data-act="open" data-id="'+esc(c.id)+'">'+esc(c.name)+'</button>'+(c.hideList?'<span class="hidtag">Đã ẩn</span>':'')+(c.note?'<span class="sub">'+esc(c.note)+'</span>':"")+'</td>'+(function(){var same=String(c.contact||"").trim()===String(c.name||"").trim(),ct=same?"":esc(c.contact||"");var em=!ct&&!c.phone;return '<td'+(em?' class="empty"':'')+'>'+ct+(c.phone?'<span class="sub">'+esc(c.phone)+'</span>':"")+'</td>'})()+'<td>'+linkCell(c.pageLink)+'</td><td>'+(esc(c.product||"")||"—")+'</td><td class="num">'+defaultRate(c.id)+'%</td><td class="num">'+nz2(budget[c.id])+'</td><td class="num">'+nz2(fees[c.id])+'</td><td class="num'+(owed[c.id]?' has-debt':'')+'">'+(owed[c.id]?'<b>'+vnd(owed[c.id])+'</b>':"—")+'</td><td class="num'+(cred[c.id]?' has-credit':'')+'">'+(cred[c.id]?'<b>'+vnd(cred[c.id])+'</b><button type="button" class="btn small rfbtn" data-act="refund" data-id="'+esc(c.id)+'">Hoàn tiền</button>':"—")+'</td><td class="act"><button class="btn small" data-act="open" data-id="'+esc(c.id)+'">Bảng chi tiêu</button> <button class="btn small" data-act="edit" data-type="customers" data-id="'+esc(c.id)+'">Sửa</button> <button class="btn small hidebtn" data-act="chide" data-id="'+esc(c.id)+'" aria-label="'+(c.hideList?'Bỏ ẩn ':'Ẩn ')+esc(c.name)+'" title="'+(c.hideList?'Hiện lại khách này trong danh sách':'Ẩn khách này khỏi danh sách (không xóa dữ liệu)')+'">'+(c.hideList?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>':'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><path d="M1 1l22 22"/></svg>')+'<span class="lb">'+(c.hideList?'Bỏ ẩn':'Ẩn')+'</span></button></td></tr>'}).join("")
+  else if(!list.length)h+='<div class="tablewrap">'+emptyBlock("Không tìm thấy","Thử từ khóa khác.")+'</div>';
+  else h+='<div class="tablewrap"><table class="custlist"><thead><tr>'+sth("name","Tên Khách")+sth("contact","Liên hệ")+sth("page","Link Page")+sth("product","Sản Phẩm")+sth("fee","Fee Dịch Vụ","num")+sth("budget","Tổng Ngân Sách","num")+sth("fees","Tổng Phí","num")+sth("owed","Còn nợ","num")+sth("credit","Số dư","num")+'<th></th></tr></thead><tbody>'+custTotals(list,budget,fees,owed,cred,!!q)
+    +list.map(function(c){return '<tr><td><button class="link" data-act="open" data-id="'+esc(c.id)+'">'+esc(c.name)+'</button>'+(c.note?'<span class="sub">'+esc(c.note)+'</span>':"")+'</td>'+(function(){var same=String(c.contact||"").trim()===String(c.name||"").trim(),ct=same?"":esc(c.contact||"");var em=!ct&&!c.phone;return '<td'+(em?' class="empty"':'')+'>'+ct+(c.phone?'<span class="sub">'+esc(c.phone)+'</span>':"")+'</td>'})()+'<td>'+linkCell(c.pageLink)+'</td><td>'+(esc(c.product||"")||"—")+'</td><td class="num">'+defaultRate(c.id)+'%</td><td class="num">'+nz2(budget[c.id])+'</td><td class="num">'+nz2(fees[c.id])+'</td><td class="num'+(owed[c.id]?' has-debt':'')+'">'+(owed[c.id]?'<b>'+vnd(owed[c.id])+'</b>':"—")+'</td><td class="num'+(cred[c.id]?' has-credit':'')+'">'+(cred[c.id]?'<b>'+vnd(cred[c.id])+'</b><button type="button" class="btn small rfbtn" data-act="refund" data-id="'+esc(c.id)+'">Hoàn tiền</button>':"—")+'</td><td class="act"><button class="btn small" data-act="open" data-id="'+esc(c.id)+'">Bảng chi tiêu</button> <button class="btn small" data-act="edit" data-type="customers" data-id="'+esc(c.id)+'">Sửa</button> <button class="btn small delbtn" data-act="cdel" data-id="'+esc(c.id)+'" aria-label="Xóa '+esc(c.name)+'" title="Xóa khách (chuyển vào mục Khách đã xóa, khôi phục được)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg><span class="lb">Xóa</span></span></button></td></tr>'}).join("")
     +'</tbody></table></div>';
   return{title:"Khách hàng",sub:S.customers.length+" khách hàng",action:'<button class="btn primary" data-act="add" data-type="customers">Thêm khách hàng</button>',html:h};
 }
@@ -2316,6 +2348,7 @@ document.addEventListener("error",function(e){var t=e.target;if(t&&t.classList&&
 
 function render(){
   if(pointerDown){pendingRender=true;return}
+  splitTrash();
   var v=(ui.view==="khach-hang"&&ui.cid&&cust(ui.cid))?vCustomerDetail:(({"tong-quan":vOverview,"spend":vSpend,"khach-hang":vCustomers,"cong-no":vPayments,"gui-khach":vReport,"bang-gia":vPrices,"lich-su":vHistory,"thong-ke":vStats,"cai-dat":vSettings})[ui.view]||vOverview);
   var overdue=ready()?dueSoon().length:0;
   /* điện thoại: Payment History, Bảng giá, Thống kê gom vào mục "Thêm" để thanh menu dưới không bị chật */
@@ -2423,7 +2456,7 @@ function openForm(type,id){
   if(del)del.addEventListener("click",function(){
     if(!del.classList.contains("armed")){del.classList.add("armed");del.textContent="Bấm lại để xóa";return}
     closeModal();
-    if(type==="customers"){S.spend.filter(function(x){return x.customerId===id}).forEach(function(x){remove("spend",x.id)});ui.cid="";if(/^#khach-hang\//.test(location.hash))history.replaceState(null,"","#khach-hang")}
+    if(type==="customers"){softDelete(id);return}
     remove(type,id);
   });
   $("#form").addEventListener("submit",function(ev){
@@ -2493,8 +2526,12 @@ document.addEventListener("click",function(e){
   else if(a==="edit")openForm(el.dataset.type,el.dataset.id);
   else if(a==="clear-ex")clearExamples();
   else if(a==="refund")openRefund(el.dataset.id,null);
-  else if(a==="showhid"){ui.showHid=!ui.showHid;try{localStorage.setItem("cust-showhid",ui.showHid?"1":"0")}catch(e){}render()}
-  else if(a==="chide"){var hc0=cust(el.dataset.id);if(hc0){var hv=!hc0.hideList;save("customers",hc0.id,{hideList:hv});toast(hv?"Đã ẩn "+hc0.name+" khỏi danh sách. Bấm “Hiện khách đã ẩn” để xem lại.":"Đã hiện lại "+hc0.name)}}
+  else if(a==="cdel")confirmDelete(el.dataset.id);
+  else if(a==="cdelok"){closeModal();softDelete(el.dataset.id)}
+  else if(a==="trashon"){ui.trash=true;ui.purgeArm="";render()}
+  else if(a==="trashoff"){ui.trash=false;ui.purgeArm="";render()}
+  else if(a==="crestore"){var tc=S.custTrash.filter(function(x){return x.id===el.dataset.id})[0];if(tc){save("customers",tc.id,{deletedAt:0,hideList:false});toast("Đã khôi phục "+tc.name);if(S.custTrash.length<=1&&localMode)ui.trash=false}}
+  else if(a==="cpurge"){var pid=el.dataset.id;if(ui.purgeArm===pid){ui.purgeArm="";var pc0=S.custTrash.filter(function(x){return x.id===pid})[0];S.spend.filter(function(x){return x.customerId===pid}).forEach(function(x){remove("spend",x.id)});remove("customers",pid);toast("Đã xóa vĩnh viễn "+(pc0?pc0.name:"khách"))}else{ui.purgeArm=pid;render()}}
   else if(a==="rfedit"){var rr0=S.spend.filter(function(x){return x.id===el.dataset.id})[0];if(rr0)openRefund(rr0.customerId,rr0.id)}
   else if(a==="csort"){
     var k=el.dataset.k,cur=ui.csort||{k:"",d:""},isNum={fee:1,budget:1,fees:1,owed:1,credit:1}[k];
