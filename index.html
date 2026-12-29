@@ -392,6 +392,8 @@ td.net,th.net{color:var(--accent);font-weight:700}
   table.custlist td:first-child,table.custlist td:first-child .link{font-size:16px!important}
   table.custlist td.has-credit{background:var(--ok-soft);color:var(--ok);border-radius:8px;padding:6px 8px!important}
   table.custlist .rfbtn{margin:6px 0 0;width:100%;font-size:12px;padding:6px}
+  table.custlist .hidebtn{width:auto;display:inline-flex;gap:6px;padding:0 10px}
+  table.custlist .hidebtn .lb{display:inline}
   table.ledger .rfline{text-align:left;padding:4px 0 0;margin:0}
   /* điện thoại: thẻ Tổng cộng ở đầu danh sách */
   table.custlist tr.tot{background:var(--accent-soft);border-color:var(--accent)}
@@ -432,6 +434,14 @@ table.custlist tr.tot td .sub{display:block;font-weight:500;color:var(--muted)}
 table.custlist tr.tot td.has-debt{color:var(--bad)}
 table.custlist td.has-credit,table.custlist tr.tot td.has-credit{color:var(--ok)}
 table.custlist .rfbtn{display:block;margin:4px 0 0 auto;padding:3px 8px;font-size:10px}
+table.custlist .hidebtn{padding:0;width:30px;display:inline-grid;place-items:center;vertical-align:middle}
+table.custlist .hidebtn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+table.custlist .hidebtn .lb{display:none}
+@media (min-width:701px){table.custlist td{padding-left:8px;padding-right:8px}table.custlist td.act{white-space:nowrap}}
+table.custlist tr.hidrow td{opacity:.55}
+table.custlist tr.hidrow td.act{opacity:1}
+table.custlist .hidtag{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:6px;background:var(--surface-2);border:1px solid var(--line);font-size:10px;font-weight:600;color:var(--muted);vertical-align:middle}
+.tools .btn.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
 table.ledger .rfline{all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;margin-top:-4px;padding:0 10px 7px;font-size:10.5px;line-height:1.25;font-weight:600;color:var(--bad);text-align:right;white-space:normal}
 table.ledger .rfline span{white-space:nowrap;font-variant-numeric:tabular-nums}
 table.ledger .rfline:hover{text-decoration:underline}
@@ -442,6 +452,8 @@ table.custlist th .sorth{all:unset;box-sizing:border-box;display:inline-flex;ali
 table.custlist th.num .sorth{justify-content:flex-end}
 table.custlist th .sorth:hover{color:var(--fg)}
 table.custlist th .sorth.on{color:var(--accent)}
+/* máy tính: tiêu đề cột dài (Tổng Ngân Sách…) được xuống dòng để bảng vừa khung, không phải cuộn ngang */
+@media (min-width:701px){table.custlist th .sorth{white-space:normal;padding:10px 8px;line-height:1.3}}
 table.custlist th .sorth .arr{font-size:9px;opacity:.55}table.custlist th .sorth.on .arr{opacity:1}
 table.custlist th .sorth:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .csel{display:none}
@@ -795,7 +807,7 @@ var DEFAULT_FEE=10;
 var BANK_FEE=1.1;
 function defaultRate(cid){var c=(S.customers.filter(function(x){return x.id===cid})[0]);return c&&c.feeRate!=null&&c.feeRate!==""?Number(c.feeRate):DEFAULT_FEE}
 var db=null,localMode=false,seq=0;
-var ui={hid:(function(){try{var v=JSON.parse(localStorage.getItem("ov-hid")||"{}");if(v&&typeof v==="object")return v}catch(e){}return{}})(),csort:(function(){try{var v=JSON.parse(localStorage.getItem("cust-sort")||"null");if(v&&v.k&&(v.d==="asc"||v.d==="desc"))return v}catch(e){}return{k:"",d:""}})(),view:"tong-quan",q:"",cid:"",delArm:"",pendingFocus:null,mopen:{},pend:{},shared:{}};
+var ui={showHid:(function(){try{return localStorage.getItem("cust-showhid")==="1"}catch(e){return false}})(),hid:(function(){try{var v=JSON.parse(localStorage.getItem("ov-hid")||"{}");if(v&&typeof v==="object")return v}catch(e){}return{}})(),csort:(function(){try{var v=JSON.parse(localStorage.getItem("cust-sort")||"null");if(v&&v.k&&(v.d==="asc"||v.d==="desc"))return v}catch(e){}return{k:"",d:""}})(),view:"tong-quan",q:"",cid:"",delArm:"",pendingFocus:null,mopen:{},pend:{},shared:{}};
 var num=function(n){return (Number(n)||0).toLocaleString("vi-VN")};
 var nz=function(n){return n?num(n):"—"};
 var rendering=false,restoring=false,pointerDown=false,pendingRender=false;
@@ -1310,10 +1322,10 @@ function vOverview0(){
 
 function nz2(n){return n?vnd(n):"—"}
 /* hàng Tổng cộng ở đầu danh sách khách: chỉ cộng Tổng ngân sách, Tổng phí, Còn nợ, Số dư (theo đúng các khách đang hiện, kể cả khi đang tìm kiếm) */
-function custTotals(list,budget,fees,owed,cred){
+function custTotals(list,budget,fees,owed,cred,filtered,nHid){
   var tb=0,tf=0,to=0,tc=0;
   list.forEach(function(c){tb+=budget[c.id]||0;tf+=fees[c.id]||0;to+=owed[c.id]||0;tc+=cred[c.id]||0});
-  return '<tr class="tot"><td>Tổng cộng'+(list.length<S.customers.length?'<span class="sub">đang lọc '+list.length+' khách</span>':'')+'</td><td></td><td></td><td></td><td></td>'
+  return '<tr class="tot"><td>Tổng cộng'+(filtered?'<span class="sub">đang lọc '+list.length+' khách</span>':'')+(nHid?'<span class="sub">không gồm '+nHid+' khách đã ẩn</span>':'')+'</td><td></td><td></td><td></td><td></td>'
     +'<td class="num">'+vnd(tb)+'</td><td class="num">'+vnd(tf)+'</td>'
     +'<td class="num'+(to?' has-debt':'')+'">'+(to?vnd(to):"—")+'</td><td class="num'+(tc?' has-credit':'')+'">'+(tc?vnd(tc):"—")+'</td><td></td></tr>';
 }
@@ -1325,7 +1337,10 @@ function vCustomers(){
   owed=custBalances();
   var cred=custCredits(); /* số dư: khách chuyển nhiều hơn quảng cáo + phí, còn lại chưa dùng */
   var linkCell=function(u){u=String(u||"").trim();if(!u)return "—";var href=/^https?:\/\//i.test(u)?u:"https://"+u,txt=u.replace(/^https?:\/\/(www\.)?/i,"");if(txt.length>34)txt=txt.slice(0,32)+"…";return '<a class="ext" href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">'+esc(txt)+'</a>'};
-  var list=S.customers.filter(function(c){return!q||[c.name,c.contact,c.phone,c.note,c.product,c.pageLink].join(" ").toLowerCase().indexOf(q)>=0})
+  /* khách đã ẩn (hideList) không hiện trong danh sách, trừ khi bấm "Hiện khách đã ẩn". Ẩn chỉ để gọn danh sách: số liệu ở các mục khác vẫn tính đủ. */
+  var match=S.customers.filter(function(c){return!q||[c.name,c.contact,c.phone,c.note,c.product,c.pageLink].join(" ").toLowerCase().indexOf(q)>=0});
+  var nHid=match.filter(function(c){return c.hideList}).length,nHidAll=S.customers.filter(function(c){return c.hideList}).length;
+  var list=match.filter(function(c){return ui.showHid||!c.hideList})
     .sort(function(a,b){return (budget[b.id]||0)-(budget[a.id]||0)||String(a.name).localeCompare(String(b.name),"vi")});
   /* sắp xếp theo cột (bấm tiêu đề cột): chữ A→Z / Z→A, số cao→thấp / thấp→cao; mặc định xếp theo tổng ngân sách */
   var SKEY={name:function(c){return String(c.name||"")},contact:function(c){return String(c.contact||"")+" "+String(c.phone||"")},page:function(c){return String(c.pageLink||"")},product:function(c){return String(c.product||"")},
@@ -1342,11 +1357,12 @@ function vCustomers(){
     return '<th'+(cls?' class="'+cls+'"':'')+' aria-sort="'+(on?(cs.d==="asc"?"ascending":"descending"):"none")+'"><button type="button" class="sorth'+(on?" on":"")+'" data-act="csort" data-k="'+k+'" title="Bấm để sắp xếp">'+label+'<span class="arr" aria-hidden="true">'+arrow+'</span></button></th>'};
   var sopts='<option value="">Sắp xếp: mặc định (tổng ngân sách cao → thấp)</option>'+SCOL.map(function(c){var num0=!!SNUM[c[0]];
     return ['asc','desc'].map(function(d){var sel=cs&&cs.k===c[0]&&cs.d===d?" selected":"",lb=c[1]+": "+(num0?(d==="desc"?"cao → thấp":"thấp → cao"):(d==="asc"?"A → Z":"Z → A"));return '<option value="'+c[0]+'|'+d+'"'+sel+'>'+lb+'</option>'}).join("")}).join("");
-  var h='<div class="tools"><input type="search" id="q" placeholder="Tìm theo tên, số điện thoại…" value="'+esc(ui.q)+'" aria-label="Tìm khách hàng"><select id="csel" class="csel" aria-label="Sắp xếp danh sách khách">'+sopts+'</select></div>';
+  var h='<div class="tools"><input type="search" id="q" placeholder="Tìm theo tên, số điện thoại…" value="'+esc(ui.q)+'" aria-label="Tìm khách hàng"><select id="csel" class="csel" aria-label="Sắp xếp danh sách khách">'+sopts+'</select>'
+    +(nHidAll?'<button type="button" class="btn'+(ui.showHid?' on':'')+'" data-act="showhid" aria-pressed="'+(ui.showHid?'true':'false')+'">'+(ui.showHid?'Ẩn lại khách đã ẩn':'Hiện khách đã ẩn ('+nHidAll+')')+'</button>':'')+'</div>';
   if(!S.customers.length)h+='<div class="tablewrap">'+emptyBlock("Chưa có khách hàng","Thêm khách hàng đầu tiên để bắt đầu ghi nhận công nợ.",'<button class="btn primary" data-act="add" data-type="customers">Thêm khách hàng</button>')+'</div>';
-  else if(!list.length)h+='<div class="tablewrap">'+emptyBlock("Không tìm thấy","Thử từ khóa khác.")+'</div>';
-  else h+='<div class="tablewrap"><table class="custlist"><thead><tr>'+sth("name","Tên Khách")+sth("contact","Liên hệ")+sth("page","Link Page")+sth("product","Sản Phẩm")+sth("fee","Fee Dịch Vụ","num")+sth("budget","Tổng Ngân Sách","num")+sth("fees","Tổng Phí","num")+sth("owed","Còn nợ","num")+sth("credit","Số dư","num")+'<th></th></tr></thead><tbody>'+custTotals(list,budget,fees,owed,cred)
-    +list.map(function(c){return '<tr><td><button class="link" data-act="open" data-id="'+esc(c.id)+'">'+esc(c.name)+'</button>'+(c.note?'<span class="sub">'+esc(c.note)+'</span>':"")+'</td>'+(function(){var same=String(c.contact||"").trim()===String(c.name||"").trim(),ct=same?"":esc(c.contact||"");var em=!ct&&!c.phone;return '<td'+(em?' class="empty"':'')+'>'+ct+(c.phone?'<span class="sub">'+esc(c.phone)+'</span>':"")+'</td>'})()+'<td>'+linkCell(c.pageLink)+'</td><td>'+(esc(c.product||"")||"—")+'</td><td class="num">'+defaultRate(c.id)+'%</td><td class="num">'+nz2(budget[c.id])+'</td><td class="num">'+nz2(fees[c.id])+'</td><td class="num'+(owed[c.id]?' has-debt':'')+'">'+(owed[c.id]?'<b>'+vnd(owed[c.id])+'</b>':"—")+'</td><td class="num'+(cred[c.id]?' has-credit':'')+'">'+(cred[c.id]?'<b>'+vnd(cred[c.id])+'</b><button type="button" class="btn small rfbtn" data-act="refund" data-id="'+esc(c.id)+'">Hoàn tiền</button>':"—")+'</td><td class="act"><button class="btn small" data-act="open" data-id="'+esc(c.id)+'">Bảng chi tiêu</button> <button class="btn small" data-act="edit" data-type="customers" data-id="'+esc(c.id)+'">Sửa</button></td></tr>'}).join("")
+  else if(!list.length)h+='<div class="tablewrap">'+(nHid?emptyBlock(q?"Chỉ có khách đã ẩn khớp tìm kiếm":"Tất cả khách đang ẩn",nHid+" khách đã ẩn.",'<button class="btn primary" data-act="showhid">Hiện khách đã ẩn</button>'):emptyBlock("Không tìm thấy","Thử từ khóa khác."))+'</div>';
+  else h+='<div class="tablewrap"><table class="custlist"><thead><tr>'+sth("name","Tên Khách")+sth("contact","Liên hệ")+sth("page","Link Page")+sth("product","Sản Phẩm")+sth("fee","Fee Dịch Vụ","num")+sth("budget","Tổng Ngân Sách","num")+sth("fees","Tổng Phí","num")+sth("owed","Còn nợ","num")+sth("credit","Số dư","num")+'<th></th></tr></thead><tbody>'+custTotals(list,budget,fees,owed,cred,!!q,ui.showHid?0:nHid)
+    +list.map(function(c){return '<tr'+(c.hideList?' class="hidrow"':'')+'><td><button class="link" data-act="open" data-id="'+esc(c.id)+'">'+esc(c.name)+'</button>'+(c.hideList?'<span class="hidtag">Đã ẩn</span>':'')+(c.note?'<span class="sub">'+esc(c.note)+'</span>':"")+'</td>'+(function(){var same=String(c.contact||"").trim()===String(c.name||"").trim(),ct=same?"":esc(c.contact||"");var em=!ct&&!c.phone;return '<td'+(em?' class="empty"':'')+'>'+ct+(c.phone?'<span class="sub">'+esc(c.phone)+'</span>':"")+'</td>'})()+'<td>'+linkCell(c.pageLink)+'</td><td>'+(esc(c.product||"")||"—")+'</td><td class="num">'+defaultRate(c.id)+'%</td><td class="num">'+nz2(budget[c.id])+'</td><td class="num">'+nz2(fees[c.id])+'</td><td class="num'+(owed[c.id]?' has-debt':'')+'">'+(owed[c.id]?'<b>'+vnd(owed[c.id])+'</b>':"—")+'</td><td class="num'+(cred[c.id]?' has-credit':'')+'">'+(cred[c.id]?'<b>'+vnd(cred[c.id])+'</b><button type="button" class="btn small rfbtn" data-act="refund" data-id="'+esc(c.id)+'">Hoàn tiền</button>':"—")+'</td><td class="act"><button class="btn small" data-act="open" data-id="'+esc(c.id)+'">Bảng chi tiêu</button> <button class="btn small" data-act="edit" data-type="customers" data-id="'+esc(c.id)+'">Sửa</button> <button class="btn small hidebtn" data-act="chide" data-id="'+esc(c.id)+'" aria-label="'+(c.hideList?'Bỏ ẩn ':'Ẩn ')+esc(c.name)+'" title="'+(c.hideList?'Hiện lại khách này trong danh sách':'Ẩn khách này khỏi danh sách (không xóa dữ liệu)')+'">'+(c.hideList?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>':'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><path d="M1 1l22 22"/></svg>')+'<span class="lb">'+(c.hideList?'Bỏ ẩn':'Ẩn')+'</span></button></td></tr>'}).join("")
     +'</tbody></table></div>';
   return{title:"Khách hàng",sub:S.customers.length+" khách hàng",action:'<button class="btn primary" data-act="add" data-type="customers">Thêm khách hàng</button>',html:h};
 }
@@ -2477,6 +2493,8 @@ document.addEventListener("click",function(e){
   else if(a==="edit")openForm(el.dataset.type,el.dataset.id);
   else if(a==="clear-ex")clearExamples();
   else if(a==="refund")openRefund(el.dataset.id,null);
+  else if(a==="showhid"){ui.showHid=!ui.showHid;try{localStorage.setItem("cust-showhid",ui.showHid?"1":"0")}catch(e){}render()}
+  else if(a==="chide"){var hc0=cust(el.dataset.id);if(hc0){var hv=!hc0.hideList;save("customers",hc0.id,{hideList:hv});toast(hv?"Đã ẩn "+hc0.name+" khỏi danh sách. Bấm “Hiện khách đã ẩn” để xem lại.":"Đã hiện lại "+hc0.name)}}
   else if(a==="rfedit"){var rr0=S.spend.filter(function(x){return x.id===el.dataset.id})[0];if(rr0)openRefund(rr0.customerId,rr0.id)}
   else if(a==="csort"){
     var k=el.dataset.k,cur=ui.csort||{k:"",d:""},isNum={fee:1,budget:1,fees:1,owed:1,credit:1}[k];

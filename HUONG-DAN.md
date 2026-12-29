@@ -130,3 +130,8 @@ Mỗi thẻ hiện tên riêng trên tab, ví dụ "Tổng quan · VH Agency". K
 - Số gợi ý = số dư trừ chi phí Facebook hôm nay / hôm qua chưa chốt (để khách không bị âm sau khi chốt). Sửa được số tiền, chọn ngày hoàn, ghi chú. Không cho hoàn quá số dư.
 - Khoản hoàn ghi vào dòng của ngày hoàn trong bảng chi tiêu, hiện dòng đỏ "Đã hoàn khách −…" dưới ô Khách chuyển khoản. Bấm vào dòng đỏ để sửa hoặc xóa khoản hoàn.
 - Số dư, Còn nợ, Dư nợ cuối, Tổng công nợ, Số dư khách nạp tiền và ảnh báo cáo gửi khách tự trừ phần đã hoàn. Ô "Khách chuyển khoản" vẫn giữ đúng số khách đã chuyển; Payment History có mục **Chuyển hoàn cho khách** liệt kê từng khoản hoàn (ngày, khách, số tiền, ghi chú, nút Sửa), lọc theo khách và theo Hôm nay như phần tiền khách chuyển; số tiền khách chuyển không bị trừ phần hoàn.
+
+## 18. Ẩn bớt khách khỏi danh sách
+- Mục Khách hàng: bấm biểu tượng con mắt gạch chéo ở cuối dòng khách (điện thoại: nút **Ẩn**) để ẩn khách khỏi danh sách. Không xóa dữ liệu.
+- Nút **Hiện khách đã ẩn (N)** cạnh ô tìm kiếm để xem lại; khách đã ẩn hiện mờ, có nhãn "Đã ẩn" và nút bỏ ẩn. Bấm **Ẩn lại khách đã ẩn** để gọn lại.
+- Hàng Tổng cộng chỉ cộng các khách đang hiện (ghi "không gồm N khách đã ẩn"). Các mục khác (Tổng quan, Thống kê, Spend hiện tại, Gửi khách, link chia sẻ, kéo số Facebook) vẫn tính đủ khách đã ẩn.
