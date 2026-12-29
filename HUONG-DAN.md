@@ -124,3 +124,9 @@ Mỗi thẻ hiện tên riêng trên tab, ví dụ "Tổng quan · VH Agency". K
 - Muốn biết mã đó là khách nào: mở `https://vhagency.io.vn/#khach-hang/<mã>`. Các công cụ chạy tay (Điền tháng, Xóa ngày, Tìm khách theo ID tài khoản) cũng ghi khách bằng mã như vậy.
 - Thông báo lỗi của Facebook có dãy số dài (mã tài khoản...) sẽ bị che thành "…". Banner lỗi trong web vẫn hiện đầy đủ vì nằm trong dữ liệu riêng của bạn.
 
+
+## 17. Hoàn tiền cho khách (ngân sách còn thừa)
+- Mục Khách hàng, cột **Số dư**: khách còn dư tiền thì có nút **Hoàn tiền**. Trong bảng chi tiêu của khách cũng có nút **Hoàn tiền cho khách**.
+- Số gợi ý = số dư trừ chi phí Facebook hôm nay / hôm qua chưa chốt (để khách không bị âm sau khi chốt). Sửa được số tiền, chọn ngày hoàn, ghi chú. Không cho hoàn quá số dư.
+- Khoản hoàn ghi vào dòng của ngày hoàn trong bảng chi tiêu, hiện dòng đỏ "Đã hoàn khách −…" dưới ô Khách chuyển khoản. Bấm vào dòng đỏ để sửa hoặc xóa khoản hoàn.
+- Số dư, Còn nợ, Dư nợ cuối, Tổng công nợ, Số dư khách nạp tiền và ảnh báo cáo gửi khách tự trừ phần đã hoàn. Ô "Khách chuyển khoản" vẫn giữ đúng số khách đã chuyển; Payment History chỉ liệt kê tiền khách chuyển đến (không gồm khoản hoàn).

@@ -391,6 +391,8 @@ td.net,th.net{color:var(--accent);font-weight:700}
   table.custlist td:first-child::before{display:none!important}
   table.custlist td:first-child,table.custlist td:first-child .link{font-size:16px!important}
   table.custlist td.has-credit{background:var(--ok-soft);color:var(--ok);border-radius:8px;padding:6px 8px!important}
+  table.custlist .rfbtn{margin:6px 0 0;width:100%;font-size:12px;padding:6px}
+  table.ledger .rfline{text-align:left;padding:4px 0 0;margin:0}
   /* điện thoại: thẻ Tổng cộng ở đầu danh sách */
   table.custlist tr.tot{background:var(--accent-soft);border-color:var(--accent)}
   table.custlist tr.tot td:nth-child(n){background:none!important;white-space:normal;padding:2px 0!important}
@@ -429,6 +431,10 @@ table.custlist tr.tot td{font-weight:700;background:var(--accent-soft);border-bo
 table.custlist tr.tot td .sub{display:block;font-weight:500;color:var(--muted)}
 table.custlist tr.tot td.has-debt{color:var(--bad)}
 table.custlist td.has-credit,table.custlist tr.tot td.has-credit{color:var(--ok)}
+table.custlist .rfbtn{display:block;margin:4px 0 0 auto;padding:3px 8px;font-size:10px}
+table.ledger .rfline{all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;margin-top:-4px;padding:0 10px 7px;font-size:10.5px;line-height:1.25;font-weight:600;color:var(--bad);text-align:right;white-space:normal}
+table.ledger .rfline span{white-space:nowrap;font-variant-numeric:tabular-nums}
+table.ledger .rfline:hover{text-decoration:underline}
 table.custlist th{padding:0}
 table.custlist th .sorth{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:4px;width:100%;padding:10px 12px;cursor:pointer;font-size:10px;font-weight:600;color:var(--muted);white-space:nowrap}
 table.custlist th.num .sorth{justify-content:flex-end}
@@ -1080,7 +1086,9 @@ function lastDay(y,m){return new Date(y,m,0).getDate()}
 function spendRow(r){
   var live=Number(r.adLive)||0,post=Number(r.adPost)||0,ad=live+post;
   var rate=r.feeRate!=null&&r.feeRate!==""?Number(r.feeRate):defaultRate(r.customerId),fee=Math.round(ad*rate/100);
-  var bank=Math.round(ad*BANK_FEE/100);return{live:live,post:post,fee:fee,tot:ad+fee,xf:Number(r.transfer)||0,bank:bank,net:fee-bank};
+  var bank=Math.round(ad*BANK_FEE/100),xg=Number(r.transfer)||0,rf=Number(r.refund)||0;
+  /* xf: tiền khách chuyển còn lại sau khi đã hoàn lại cho khách (dùng tính nợ / số dư); xg: số khách chuyển (ô "Khách chuyển khoản"); rf: số đã hoàn lại khách */
+  return{live:live,post:post,fee:fee,tot:ad+fee,xf:xg-rf,xg:xg,rf:rf,bank:bank,net:fee-bank};
 }
 /* ĐỊNH NGHĨA DUY NHẤT của "Quá hạn" cho toàn bộ ứng dụng:
    khách còn nợ (tổng đã xuất − đã chuyển > 0) và có ít nhất một dòng chi tiêu chưa thanh toán đã từ OVERDUE_DAYS ngày trở lên.
@@ -1257,7 +1265,7 @@ function vOverview0(){
   var overAmt=over.reduce(function(t,x){return t+x.owe},0);
   var m=todayStr().slice(0,7);
   var recvM=0;
-  S.spend.forEach(function(r){if(r.date&&r.date.slice(0,7)===m&&cust(r.customerId)){var t=Number(r.transfer)||0;if(t>0){recvM+=t}}});
+  S.spend.forEach(function(r){if(r.date&&r.date.slice(0,7)===m&&cust(r.customerId)){var t=Number(r.transfer)||0;if(t>0){recvM+=t}recvM-=Number(r.refund)||0}});
   var netM={fee:0,bank:0,net:0};
   S.spend.forEach(function(r){if(r.date&&r.date.slice(0,7)===m&&cust(r.customerId)){var x=spendRow(r);netM.fee+=x.fee;netM.bank+=x.bank;netM.net+=x.net}});
   var debt=bal;
@@ -1336,7 +1344,7 @@ function vCustomers(){
   if(!S.customers.length)h+='<div class="tablewrap">'+emptyBlock("Chưa có khách hàng","Thêm khách hàng đầu tiên để bắt đầu ghi nhận công nợ.",'<button class="btn primary" data-act="add" data-type="customers">Thêm khách hàng</button>')+'</div>';
   else if(!list.length)h+='<div class="tablewrap">'+emptyBlock("Không tìm thấy","Thử từ khóa khác.")+'</div>';
   else h+='<div class="tablewrap"><table class="custlist"><thead><tr>'+sth("name","Tên Khách")+sth("contact","Liên hệ")+sth("page","Link Page")+sth("product","Sản Phẩm")+sth("fee","Fee Dịch Vụ","num")+sth("budget","Tổng Ngân Sách","num")+sth("fees","Tổng Phí","num")+sth("owed","Còn nợ","num")+sth("credit","Số dư","num")+'<th></th></tr></thead><tbody>'+custTotals(list,budget,fees,owed,cred)
-    +list.map(function(c){return '<tr><td><button class="link" data-act="open" data-id="'+esc(c.id)+'">'+esc(c.name)+'</button>'+(c.note?'<span class="sub">'+esc(c.note)+'</span>':"")+'</td>'+(function(){var same=String(c.contact||"").trim()===String(c.name||"").trim(),ct=same?"":esc(c.contact||"");var em=!ct&&!c.phone;return '<td'+(em?' class="empty"':'')+'>'+ct+(c.phone?'<span class="sub">'+esc(c.phone)+'</span>':"")+'</td>'})()+'<td>'+linkCell(c.pageLink)+'</td><td>'+(esc(c.product||"")||"—")+'</td><td class="num">'+defaultRate(c.id)+'%</td><td class="num">'+nz2(budget[c.id])+'</td><td class="num">'+nz2(fees[c.id])+'</td><td class="num'+(owed[c.id]?' has-debt':'')+'">'+(owed[c.id]?'<b>'+vnd(owed[c.id])+'</b>':"—")+'</td><td class="num'+(cred[c.id]?' has-credit':'')+'">'+(cred[c.id]?'<b>'+vnd(cred[c.id])+'</b>':"—")+'</td><td class="act"><button class="btn small" data-act="open" data-id="'+esc(c.id)+'">Bảng chi tiêu</button> <button class="btn small" data-act="edit" data-type="customers" data-id="'+esc(c.id)+'">Sửa</button></td></tr>'}).join("")
+    +list.map(function(c){return '<tr><td><button class="link" data-act="open" data-id="'+esc(c.id)+'">'+esc(c.name)+'</button>'+(c.note?'<span class="sub">'+esc(c.note)+'</span>':"")+'</td>'+(function(){var same=String(c.contact||"").trim()===String(c.name||"").trim(),ct=same?"":esc(c.contact||"");var em=!ct&&!c.phone;return '<td'+(em?' class="empty"':'')+'>'+ct+(c.phone?'<span class="sub">'+esc(c.phone)+'</span>':"")+'</td>'})()+'<td>'+linkCell(c.pageLink)+'</td><td>'+(esc(c.product||"")||"—")+'</td><td class="num">'+defaultRate(c.id)+'%</td><td class="num">'+nz2(budget[c.id])+'</td><td class="num">'+nz2(fees[c.id])+'</td><td class="num'+(owed[c.id]?' has-debt':'')+'">'+(owed[c.id]?'<b>'+vnd(owed[c.id])+'</b>':"—")+'</td><td class="num'+(cred[c.id]?' has-credit':'')+'">'+(cred[c.id]?'<b>'+vnd(cred[c.id])+'</b><button type="button" class="btn small rfbtn" data-act="refund" data-id="'+esc(c.id)+'">Hoàn tiền</button>':"—")+'</td><td class="act"><button class="btn small" data-act="open" data-id="'+esc(c.id)+'">Bảng chi tiêu</button> <button class="btn small" data-act="edit" data-type="customers" data-id="'+esc(c.id)+'">Sửa</button></td></tr>'}).join("")
     +'</tbody></table></div>';
   return{title:"Khách hàng",sub:S.customers.length+" khách hàng",action:'<button class="btn primary" data-act="add" data-type="customers">Thêm khách hàng</button>',html:h};
 }
@@ -1442,13 +1450,13 @@ function blankRow(ds,c,hid){
 function recalcLedger(){
   var trs=document.querySelectorAll("table.ledger tbody tr");
   if(!trs.length)return;
-  var bal=0,tl=0,tp=0,tf=0,tt=0,tx=0,MS={};
+  var bal=0,tl=0,tp=0,tf=0,tt=0,tx=0,trf=0,MS={};
   trs.forEach(function(tr){
     if(tr.classList.contains("mh"))return;
     var g=function(c){return tr.querySelector('[data-col="'+c+'"]')};
     var live=parseMoney(g("adLive").value),post=parseMoney(g("adPost").value),rate=parseRate(g("feeRate").value),xf=parseMoney(g("transfer").value);
-    var fee=Math.round((live+post)*rate/100),tot=live+post+fee;
-    bal+=tot-xf;tl+=live;tp+=post;tf+=fee;tt+=tot;tx+=xf;
+    var fee=Math.round((live+post)*rate/100),tot=live+post+fee,rf=Number(tr.dataset.rf)||0;
+    bal+=tot-xf+rf;tl+=live;tp+=post;tf+=fee;tt+=tot;tx+=xf;trf+=rf;
     var dv=g("date"),mk=String(dv?dv.value:(tr.dataset.month||"")).slice(0,7),m=MS[mk]||(MS[mk]={live:0,post:0,fee:0,tot:0,xf:0,n:0});
     m.live+=live;m.post+=post;m.fee+=fee;m.tot+=tot;m.xf+=xf;if(dv)m.n++;
     var cf=tr.querySelector('[data-calc="fee"]'),ct=tr.querySelector('[data-calc="tot"]'),cb=tr.querySelector('[data-calc="bal"]');
@@ -1465,7 +1473,7 @@ function recalcLedger(){
   var fb=document.querySelector('[data-foot="bal"]');if(fb)fb.className="num "+(bw>0?"owe":"clear");
   set('[data-kpi="qc"]',vnd(tl+tp));set('[data-kpi="qcsub"]',"Live "+num(tl)+" · Bài viết "+num(tp));
   set('[data-kpi="fee"]',vnd(tf));set('[data-kpi="feesub"]',"Tổng cộng "+vnd(tt));
-  set('[data-kpi="xf"]',vnd(tx));set('[data-kpi="bal"]',vnd(-bw));
+  set('[data-kpi="xf"]',vnd(tx));set('[data-kpi="xfsub"]',trf?"Đã hoàn lại khách "+vnd(trf):"\u00a0");set('[data-kpi="bal"]',vnd(-bw));
   set('[data-kpi="balsub"]',bw>0?"Khách còn nợ":bw<0?"Khách chuyển dư":"Đã tất toán");
   var box=document.querySelector('[data-kpi-box="bal"]');if(box){box.classList.toggle("bad",bw>0);box.classList.toggle("settled",bw===0)}
   if(box)tagKpis(box.parentNode);
@@ -1487,17 +1495,18 @@ function vCustomerDetail(){
   var rows=S.spend.filter(function(x){return x.customerId===c.id}).sort(function(a,b){return String(a.date).localeCompare(String(b.date))||((a.createdAt||0)-(b.createdAt||0))});
   var bal=0,tl=0,tp=0,tf=0,tt=0,tx=0;
   var MS={};
-  rows.forEach(function(r){var k=String(r.date||"").slice(0,7),x=spendRow(r),m=MS[k]||(MS[k]={live:0,post:0,fee:0,tot:0,xf:0,n:0});m.live+=x.live;m.post+=x.post;m.fee+=x.fee;m.tot+=x.tot;m.xf+=x.xf;m.n++});
+  var trf=0;
+  rows.forEach(function(r){var k=String(r.date||"").slice(0,7),x=spendRow(r),m=MS[k]||(MS[k]={live:0,post:0,fee:0,tot:0,xf:0,n:0});m.live+=x.live;m.post+=x.post;m.fee+=x.fee;m.tot+=x.tot;m.xf+=x.xg;m.n++});
   function realRow(r,hid){
     var x=spendRow(r),rate=rateOf(r),paid=!!r.paid,id=r.id;
-    bal+=x.tot-x.xf;tl+=x.live;tp+=x.post;tf+=x.fee;tt+=x.tot;tx+=x.xf;
-    return '<tr data-date="'+esc(r.date||"")+'" data-month="'+esc(String(r.date||"").slice(0,7))+'"'+' class="'+(hid?"hid ":"")+(x.live+x.post===0?"nospend ":"")+(paid?"pd":(x.tot>0?"up":""))+'">'
+    bal+=x.tot-x.xf;tl+=x.live;tp+=x.post;tf+=x.fee;tt+=x.tot;tx+=x.xg;trf+=x.rf;
+    return '<tr data-date="'+esc(r.date||"")+'" data-month="'+esc(String(r.date||"").slice(0,7))+'"'+(x.rf?' data-rf="'+x.rf+'"':'')+' class="'+(hid?"hid ":"")+(x.live+x.post===0?"nospend ":"")+(paid?"pd":(x.tot>0?"up":""))+'">'
       +'<td class="cell"><input class="cin" type="date" data-cell="1" data-row="'+esc(id)+'" data-col="date" value="'+esc(r.date||"")+'" aria-label="Ngày tháng"></td>'
       +moneyCell(id,"adLive",x.live,"Quảng cáo Live")+moneyCell(id,"adPost",x.post,"Quảng cáo Bài viết")
       +'<td class="cell"><div class="pc"><input class="cin n" type="text" inputmode="decimal" autocomplete="off" data-cell="1" data-row="'+esc(id)+'" data-col="feeRate" value="'+esc(String(rate).replace(".",","))+'" aria-label="Phí dịch vụ phần trăm"><span>%</span></div></td>'
       +'<td class="calc" data-calc="fee">'+nz(x.fee)+'</td><td class="calc" data-calc="tot"><b>'+num(x.tot)+'</b></td>'
       +'<td><button class="tog '+(paid?"y":"n")+'" tabindex="-1" data-act="spaid" data-id="'+esc(id)+'" data-v="'+(paid?"0":"1")+'" title="Bấm để đổi trạng thái" aria-label="'+(paid?"Đã thanh toán":"Chưa thanh toán")+'. Bấm để đổi trạng thái">'+(paid?"Đã thanh toán":"Chưa thanh toán")+'</button></td>'
-      +moneyCell(id,"transfer",x.xf,"Khách chuyển khoản")
+      +(x.rf?moneyCell(id,"transfer",x.xg,"Khách chuyển khoản").replace(/<\/td>$/,'<button type="button" class="rfline" data-act="rfedit" data-id="'+esc(id)+'" title="Bấm để sửa hoặc xóa khoản hoàn tiền">Đã hoàn khách <span>−'+num(x.rf)+'</span></button></td>'):moneyCell(id,"transfer",x.xg,"Khách chuyển khoản"))
       
       +'<td class="act"><button class="btn small danger'+(ui.delArm===id?" armed":"")+'" tabindex="-1" data-act="sdel" data-id="'+esc(id)+'">'+(ui.delArm===id?"Xác nhận":"Xóa")+'</button></td></tr>';
   }
@@ -1521,12 +1530,12 @@ function vCustomerDetail(){
   var h=shareBox(c)+'<div class="kpis">'
     +'<div class="kpi"><span>Chi phí quảng cáo</span><b data-kpi="qc">'+vnd(tl+tp)+'</b><small data-kpi="qcsub">Live '+num(tl)+' · Bài viết '+num(tp)+'</small></div>'
     +'<div class="kpi"><span>Phí dịch vụ</span><b data-kpi="fee">'+vnd(tf)+'</b><small data-kpi="feesub">Tổng cộng '+vnd(tt)+'</small></div>'
-    +'<div class="kpi"><span>Khách đã chuyển khoản</span><b data-kpi="xf">'+vnd(tx)+'</b><small>&nbsp;</small></div>'
+    +'<div class="kpi"><span>Khách đã chuyển khoản</span><b data-kpi="xf">'+vnd(tx)+'</b><small data-kpi="xfsub">'+(trf?'Đã hoàn lại khách '+vnd(trf):'&nbsp;')+'</small></div>'
     +'<div class="kpi '+(wv(bal)>0?"bad":wv(bal)===0?"settled":"")+'" data-kpi-box="bal"><span>Dư nợ cuối</span><b data-kpi="bal">'+vnd(-wv(bal))+'</b><small data-kpi="balsub">'+(wv(bal)>0?"Khách còn nợ":wv(bal)<0?"Khách chuyển dư":"Đã tất toán")+'</small></div></div>';
   h+='<div class="tablewrap ledscroll"><table class="ledger"><colgroup><col style="width:14%"><col style="width:12%"><col style="width:12%"><col style="width:7%"><col style="width:11%"><col style="width:12%"><col style="width:14%"><col style="width:11%"><col style="width:7%"></colgroup><thead><tr><th rowspan="2">Ngày tháng</th><th colspan="2" class="grp">Chi phí quảng cáo</th><th rowspan="2" class="num">Phí %</th><th rowspan="2" class="num">Phí dịch vụ</th><th rowspan="2" class="num">Tổng</th><th rowspan="2">Note</th><th rowspan="2" class="num">Khách chuyển khoản</th><th rowspan="2"></th></tr>'
     +'<tr><th class="num">Quảng cáo Live</th><th class="num">Quảng cáo Bài viết</th></tr></thead><tbody>'+body+'</tbody>'
     +'<tfoot><tr><td>Tổng cộng</td><td class="num" data-foot="live">'+num(tl)+'</td><td class="num" data-foot="post">'+num(tp)+'</td><td></td><td class="num" data-foot="fee">'+num(tf)+'</td><td class="num" data-foot="tot">'+num(tt)+'</td><td></td><td class="num" data-foot="xf">'+num(tx)+'</td><td></td></tr></tfoot></table></div>'
-    +'<div class="tools"><button class="btn" data-act="sadd">+ Thêm dòng</button><button class="btn" data-act="newmonth" data-m="'+nextMonth(last)+'">+ Tạo bảng '+monthLabel(nextMonth(last)).toLowerCase()+'</button></div>'
+    +'<div class="tools"><button class="btn" data-act="sadd">+ Thêm dòng</button>'+(custCredits()[c.id]?'<button class="btn" data-act="refund" data-id="'+esc(c.id)+'">Hoàn tiền cho khách</button>':'')+'<button class="btn" data-act="newmonth" data-m="'+nextMonth(last)+'">+ Tạo bảng '+monthLabel(nextMonth(last)).toLowerCase()+'</button></div>'
     +'<p class="hint">Bấm vào ô trắng để nhập. Tab sang ô kế bên, Enter xuống dòng dưới (ở dòng cuối sẽ thêm dòng mới). Ô xám tự tính: phí dịch vụ = chi phí quảng cáo × phí %, tổng = quảng cáo + phí dịch vụ. Tỉ lệ phí mặc định của khách là '+defaultRate(c.id)+'%, sửa riêng được từng dòng. Số tiền tính bằng ₫.</p>';
   return{title:c.name,sub:[c.contact,c.phone,"Phí dịch vụ mặc định "+defaultRate(c.id)+"%"].filter(Boolean).join(" · "),
     action:'<div class="tools"><button class="btn" data-act="back">← Danh sách khách hàng</button><button class="btn primary" data-act="sadd">Thêm dòng chi tiêu</button></div>',html:h};
@@ -2399,6 +2408,46 @@ function openForm(type,id){
     closeModal();save(type,id||null,data);
   });
 }
+/* ---------- hoàn tiền cho khách phần ngân sách còn thừa ----------
+   Ghi vào dòng bảng chi tiêu của ngày hoàn (trường refund, kèm nhật ký rfLog); số dư / công nợ tự trừ phần đã hoàn.
+   rowId: sửa khoản hoàn tiền đã ghi ở dòng đó (đặt 0 hoặc bấm Xóa để bỏ). */
+function openRefund(cid,rowId){
+  var c=cust(cid);if(!c)return;
+  var row=rowId?S.spend.filter(function(x){return x.id===rowId})[0]:null,old=row?Number(row.refund)||0:0;
+  var credit=custCredits()[cid]||0,maxAmt=credit+old;
+  var pend=0;liveRows(cid).forEach(function(r){pend+=spendRow(r).tot});
+  var sug=row?old:Math.max(0,credit-pend);sug=sug<WAIVE_BELOW?0:sug;
+  $("#modal-root").innerHTML='<div class="overlay" data-act="close-bg"><form class="modal" id="form" role="dialog" aria-modal="true" aria-labelledby="mt" novalidate><h2 id="mt">'+(row?'Sửa khoản hoàn tiền':'Hoàn tiền cho khách')+'</h2>'
+    +'<p class="hint"><b>'+esc(c.name)+'</b> · số dư hiện tại <b>'+vnd(credit)+'</b>'+(row?' (chưa tính khoản đang sửa '+vnd(old)+')':'')+'.'
+    +(pend>0?'<br>Hôm nay / hôm qua còn <b>'+vnd(pend)+'</b> chi phí Facebook (gồm phí) chưa chốt vào bảng chi tiêu: nên giữ lại phần này, số gợi ý đã trừ sẵn.':'')+'</p>'
+    +'<div class="field"><label for="f-rfamt">Số tiền hoàn *</label><input id="f-rfamt" type="text" inputmode="numeric" autocomplete="off" value="'+(sug?num(sug):"")+'"><span class="err" id="e-rfamt"></span></div>'
+    +'<div class="field"><label for="f-rfdate">Ngày hoàn *</label><input id="f-rfdate" type="date" value="'+esc(row?row.date:todayStr())+'"'+(row?' disabled':'')+'><span class="err" id="e-rfdate"></span></div>'
+    +'<div class="field"><label for="f-rfnote">Ghi chú</label><input id="f-rfnote" type="text" placeholder="Ví dụ: hoàn qua Techcombank"></div>'
+    +'<div class="foot">'+(row?'<button type="button" class="btn danger" id="rfdel">Xóa khoản hoàn</button>':'')+'<div class="grp"><button type="button" class="btn" data-act="close">Hủy</button><button type="submit" class="btn primary">'+(row?'Lưu':'Hoàn tiền')+'</button></div></div></form></div>';
+  var amt=$("#f-rfamt");amt.focus();amt.select();
+  amt.addEventListener("input",function(){var v=parseMoney(amt.value);amt.value=v?num(v):""});
+  var write=function(nv,note){
+    var log=(Array.isArray(row.rfLog)?row.rfLog:[]).concat([{at:Date.now(),v:nv-old,note:note||""}]);
+    closeModal();save("spend",row.id,{refund:nv,rfLog:log});toast(nv?"Đã ghi hoàn tiền "+vnd(nv)+" cho "+c.name:"Đã xóa khoản hoàn tiền");
+  };
+  var del=$("#rfdel");
+  if(del)del.addEventListener("click",function(){if(!del.classList.contains("armed")){del.classList.add("armed");del.textContent="Bấm lại để xóa";return}write(0,"")});
+  $("#form").addEventListener("submit",function(ev){
+    ev.preventDefault();
+    var v=parseMoney(amt.value),d=$("#f-rfdate").value,note=$("#f-rfnote").value.trim(),ok=true;
+    $("#e-rfamt").textContent="";$("#e-rfdate").textContent="";
+    if(!(v>0)&&!row){$("#e-rfamt").textContent="Nhập số tiền hoàn";ok=false}
+    else if(v>maxAmt){$("#e-rfamt").textContent="Lớn hơn số dư của khách ("+vnd(maxAmt)+")";ok=false}
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(d)){$("#e-rfdate").textContent="Chọn ngày";ok=false}
+    if(!ok)return;
+    if(row){write(v,note);return}
+    var ex=S.spend.filter(function(x){return x.customerId===cid&&x.date===d})[0],entry={at:Date.now(),v:v,note:note};
+    closeModal();
+    if(ex)save("spend",ex.id,{refund:(Number(ex.refund)||0)+v,rfLog:(Array.isArray(ex.rfLog)?ex.rfLog:[]).concat([entry])});
+    else save("spend",null,{customerId:cid,date:d,adLive:0,adPost:0,feeRate:defaultRate(cid),transfer:0,paid:false,refund:v,rfLog:[entry]});
+    toast("Đã ghi hoàn tiền "+vnd(v)+" cho "+c.name);
+  });
+}
 function closeModal(){$("#modal-root").innerHTML=""}
 document.addEventListener("keydown",function(e){if(e.key==="Escape")closeModal()});
 
@@ -2412,8 +2461,10 @@ document.addEventListener("click",function(e){
   else if(a==="add")openForm(el.dataset.type,null);
   else if(a==="edit")openForm(el.dataset.type,el.dataset.id);
   else if(a==="clear-ex")clearExamples();
+  else if(a==="refund")openRefund(el.dataset.id,null);
+  else if(a==="rfedit"){var rr0=S.spend.filter(function(x){return x.id===el.dataset.id})[0];if(rr0)openRefund(rr0.customerId,rr0.id)}
   else if(a==="csort"){
-    var k=el.dataset.k,cur=ui.csort||{k:"",d:""},isNum={fee:1,budget:1,fees:1,owed:1}[k];
+    var k=el.dataset.k,cur=ui.csort||{k:"",d:""},isNum={fee:1,budget:1,fees:1,owed:1,credit:1}[k];
     /* bấm lần 1: số cao→thấp, chữ A→Z; lần 2: đảo chiều; lần 3: về mặc định */
     var first=isNum?"desc":"asc",second=isNum?"asc":"desc";
     ui.csort=cur.k!==k?{k:k,d:first}:cur.d===first?{k:k,d:second}:{k:"",d:""};
