@@ -129,4 +129,4 @@ Mỗi thẻ hiện tên riêng trên tab, ví dụ "Tổng quan · VH Agency". K
 - Mục Khách hàng, cột **Số dư**: khách còn dư tiền thì có nút **Hoàn tiền**. Trong bảng chi tiêu của khách cũng có nút **Hoàn tiền cho khách**.
 - Số gợi ý = số dư trừ chi phí Facebook hôm nay / hôm qua chưa chốt (để khách không bị âm sau khi chốt). Sửa được số tiền, chọn ngày hoàn, ghi chú. Không cho hoàn quá số dư.
 - Khoản hoàn ghi vào dòng của ngày hoàn trong bảng chi tiêu, hiện dòng đỏ "Đã hoàn khách −…" dưới ô Khách chuyển khoản. Bấm vào dòng đỏ để sửa hoặc xóa khoản hoàn.
-- Số dư, Còn nợ, Dư nợ cuối, Tổng công nợ, Số dư khách nạp tiền và ảnh báo cáo gửi khách tự trừ phần đã hoàn. Ô "Khách chuyển khoản" vẫn giữ đúng số khách đã chuyển; Payment History chỉ liệt kê tiền khách chuyển đến (không gồm khoản hoàn).
+- Số dư, Còn nợ, Dư nợ cuối, Tổng công nợ, Số dư khách nạp tiền và ảnh báo cáo gửi khách tự trừ phần đã hoàn. Ô "Khách chuyển khoản" vẫn giữ đúng số khách đã chuyển; Payment History có mục **Chuyển hoàn cho khách** liệt kê từng khoản hoàn (ngày, khách, số tiền, ghi chú, nút Sửa), lọc theo khách và theo Hôm nay như phần tiền khách chuyển; số tiền khách chuyển không bị trừ phần hoàn.

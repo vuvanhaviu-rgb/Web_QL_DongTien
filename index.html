@@ -435,6 +435,8 @@ table.custlist .rfbtn{display:block;margin:4px 0 0 auto;padding:3px 8px;font-siz
 table.ledger .rfline{all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;margin-top:-4px;padding:0 10px 7px;font-size:10.5px;line-height:1.25;font-weight:600;color:var(--bad);text-align:right;white-space:normal}
 table.ledger .rfline span{white-space:nowrap;font-variant-numeric:tabular-nums}
 table.ledger .rfline:hover{text-decoration:underline}
+.rfsec .rfamt{color:var(--bad)}
+.rfsec .r .btn{margin-top:4px}
 table.custlist th{padding:0}
 table.custlist th .sorth{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:4px;width:100%;padding:10px 12px;cursor:pointer;font-size:10px;font-weight:600;color:var(--muted);white-space:nowrap}
 table.custlist th.num .sorth{justify-content:flex-end}
@@ -1694,6 +1696,18 @@ function vHistory(){
     var rest=t-L;if(rest>0){all.push({d:r.date,c:r.customerId,v:rest,est:true});hasEst=true}
   });
   var list=all.filter(function(e){return(!pc||e.c===pc)&&(g!=="today"||e.d===todayStr())});
+  /* chuyển hoàn cho khách: mỗi dòng bảng chi tiêu có khoản hoàn là một khoản, ghi theo ngày hoàn bạn chọn */
+  var RF=[];S.spend.forEach(function(r){var v=Number(r.refund)||0;if(!(v>0)||!r.date||!cust(r.customerId))return;
+    var note="",at=0;(Array.isArray(r.rfLog)?r.rfLog:[]).forEach(function(e){if(e.note)note=e.note;if(e.at>at)at=e.at});RF.push({d:r.date,c:r.customerId,v:v,note:note,at:at,id:r.id})});
+  var rfl=RF.filter(function(e){return(!pc||e.c===pc)&&(g==="today"?e.d===todayStr():true)}).sort(function(a,b){return b.d.localeCompare(a.d)||b.at-a.at});
+  var rfTot=0,rfC={};rfl.forEach(function(e){rfTot+=e.v;rfC[e.c]=1});
+  var rfNote=rfTot?' · đã hoàn khách '+vnd(rfTot):'';
+  var rfSec=function(){
+    var cap=100,head='<section class="panel rfsec"><h2>Chuyển hoàn cho khách'+(g==="today"?' hôm nay':'')+' <small>'+(rfl.length?rfl.length+' khoản · '+Object.keys(rfC).length+' khách · tổng '+vnd(rfTot):'chưa có khoản nào')+'</small></h2>';
+    if(!rfl.length)return head+'<p class="hint">'+(g==="today"?'Hôm nay chưa hoàn tiền cho khách nào. ':'')+'Hoàn tiền ở mục Khách hàng, cột Số dư, nút “Hoàn tiền”.</p></section>';
+    return head+'<div class="list">'+rfl.slice(0,cap).map(function(e){return '<div class="row"><div class="l"><button class="link" data-act="goc" data-id="'+esc(e.c)+'">'+esc(custName(e.c))+'</button><span>'+fmtDate(e.d)+(e.at?' · '+(ymd(new Date(e.at))===e.d?'lúc ':'ghi lúc ')+pad(new Date(e.at).getHours())+':'+pad(new Date(e.at).getMinutes())+(ymd(new Date(e.at))===e.d?'':' '+fmtDate(ymd(new Date(e.at)))):'')+(e.note?' · '+esc(e.note):'')+'</span></div><div class="r"><b class="rfamt">−'+vnd(e.v)+'</b><br><button type="button" class="btn small" data-act="rfedit" data-id="'+esc(e.id)+'">Sửa</button></div></div>'}).join("")+'</div>'
+      +(rfl.length>cap?'<p class="hint">Chỉ hiện '+cap+' khoản gần nhất. Chọn một khách hàng để xem đủ.</p>':'')+'</section>';
+  };
   var tot=0,cs={},last="",cnt=0;list.forEach(function(e){tot+=e.v;cs[e.c]=1;if(e.v>0)cnt++;if(e.d>last)last=e.d});
   var G={};list.forEach(function(e){var k=g==="day"?e.d:g==="month"?e.d.slice(0,7):e.d.slice(0,4);var o=G[k]||(G[k]={k:k,v:0,n:0,by:{}});o.v+=e.v;if(e.v>0)o.n++;o.by[e.c]=(o.by[e.c]||0)+e.v;if(e.est){o.est=o.est||{};o.est[e.c]=true}});
   var keys=Object.keys(G).sort().reverse();
@@ -1705,18 +1719,18 @@ function vHistory(){
     var tids=Object.keys(TB).sort(function(a,b){return TB[b].v-TB[a].v}),ttot=0,tn=0;tids.forEach(function(id){ttot+=TB[id].v});list.forEach(function(e){if(e.v>0)tn++});
     var lastAt=0;tids.forEach(function(id){if(TB[id].at>lastAt)lastAt=TB[id].at});
     var th=tabsH+'<div class="kpis"><div class="kpi"><span>Số khách chuyển hôm nay</span><b>'+tids.length+'</b><small>Trên '+S.customers.length+' khách · '+fmtDate(todayStr())+'</small></div>'
-     +'<div class="kpi"><span>Tổng tiền chuyển hôm nay</span><b>'+vnd(ttot)+'</b><small>'+tn+' lượt chuyển</small></div>'
+     +'<div class="kpi"><span>Tổng tiền chuyển hôm nay</span><b>'+vnd(ttot)+'</b><small>'+tn+' lượt chuyển'+rfNote+'</small></div>'
      +'<div class="kpi"><span>Lần chuyển gần nhất</span><b>'+(lastAt?pad(new Date(lastAt).getHours())+':'+pad(new Date(lastAt).getMinutes()):"—")+'</b><small>&nbsp;</small></div></div>';
-    if(!tids.length)return{title:"Payment History",sub:"Hôm nay "+fmtDate(todayStr()),html:th+'<div class="tablewrap">'+emptyBlock("Hôm nay chưa có khách nào chuyển","Khi bạn nhập tiền vào cột “Khách chuyển khoản” trong bảng chi tiêu của khách, khách đó sẽ hiện ở đây.")+'</div>'};
+    if(!tids.length)return{title:"Payment History",sub:"Hôm nay "+fmtDate(todayStr()),html:th+'<div class="tablewrap">'+emptyBlock("Hôm nay chưa có khách nào chuyển","Khi bạn nhập tiền vào cột “Khách chuyển khoản” trong bảng chi tiêu của khách, khách đó sẽ hiện ở đây.")+'</div>'+rfSec()};
     th+='<section class="panel"><h2>Khách đã chuyển hôm nay <small>'+tids.length+' khách · tổng '+vnd(ttot)+'</small></h2><div class="list">'+tids.map(function(id){var o=TB[id];return '<div class="row"><div class="l"><button class="link" data-act="goc" data-id="'+esc(id)+'">'+esc(custName(id))+'</button><span>'+(o.at?'Lúc '+pad(new Date(o.at).getHours())+':'+pad(new Date(o.at).getMinutes()):'Nhập trước khi app ghi giờ')+'</span></div><div class="r"><b>'+vnd(o.v)+'</b></div></div>'}).join("")+'</div></section>';
-    return{title:"Payment History",sub:"Hôm nay "+fmtDate(todayStr()),html:th};
+    return{title:"Payment History",sub:"Hôm nay "+fmtDate(todayStr()),html:th+rfSec()};
   }
   var h=tabsH
-   +'<div class="kpis"><div class="kpi"><span>Tổng đã chuyển</span><b>'+vnd(tot)+'</b><small>'+(pc?esc(custName(pc)):"Tất cả khách hàng")+'</small></div>'
+   +'<div class="kpis"><div class="kpi"><span>Tổng đã chuyển</span><b>'+vnd(tot)+'</b><small>'+(pc?esc(custName(pc)):"Tất cả khách hàng")+rfNote+'</small></div>'
    +'<div class="kpi"><span>Số lượt chuyển</span><b>'+cnt+'</b><small>Mỗi lần bạn nhập tiền chuyển là một lượt</small></div>'
    +'<div class="kpi"><span>Số khách đã chuyển</span><b>'+Object.keys(cs).length+'</b><small>Trên '+S.customers.length+' khách</small></div>'
    +'<div class="kpi"><span>Lần chuyển gần nhất</span><b>'+(last?fmtDate(last):"—")+'</b><small>&nbsp;</small></div></div>';
-  if(!list.length){return{title:"Payment History",sub:"Lịch sử khách chuyển khoản",html:h+'<div class="tablewrap">'+emptyBlock("Chưa có lịch sử chuyển khoản","Khi bạn điền số tiền vào cột “Khách chuyển khoản” trong bảng chi tiêu của khách, lịch sử sẽ hiện ở đây.")+'</div>'}}
+  if(!list.length){return{title:"Payment History",sub:"Lịch sử khách chuyển khoản",html:h+'<div class="tablewrap">'+emptyBlock("Chưa có lịch sử chuyển khoản","Khi bạn điền số tiền vào cột “Khách chuyển khoản” trong bảng chi tiêu của khách, lịch sử sẽ hiện ở đây.")+'</div>'+rfSec()}}
   var asc=keys.slice(0,g==="day"?14:g==="month"?12:10).reverse();
   var groups=asc.map(function(k){return{l:lbl(k),t:g==="day"?k.slice(8)+"/"+k.slice(5,7):g==="month"?"T"+(+k.slice(5)):k,a:G[k].v}});
   h+='<section class="panel"><h2>Tiền khách chuyển '+(g==="day"?"theo ngày":g==="month"?"theo tháng":"theo năm")+' <small>'+(g==="day"?"14 ngày có chuyển khoản gần nhất":g==="month"?"12 tháng gần nhất":"Các năm có chuyển khoản")+'</small></h2>'+groupedSvg(groups,"Khách chuyển")+'</section>';
@@ -1725,6 +1739,7 @@ function vHistory(){
     return '<section class="panel"><h2>'+lbl(k)+' <small>'+o.n+' lượt chuyển · '+ids.length+' khách · tổng '+vnd(o.v)+'</small></h2><div class="list">'+ids.map(function(id){return '<div class="row"><div class="l"><button class="link" data-act="goc" data-id="'+esc(id)+'">'+esc(custName(id))+'</button></div><div class="r"><b>'+vnd(o.by[id])+'</b>'+(o.est&&o.est[id]?'<br><span class="sub">gồm khoản cũ tạm tính</span>':'')+'</div></div>'}).join("")+'</div></section>'}).join("");
   if(hasEst)h+='<p class="hint">Từ nay app tự ghi ngày giờ thật mỗi khi bạn nhập hoặc sửa số tiền khách chuyển. Các khoản nhập trước đây chưa có ngày thật nên tạm tính theo ngày của dòng chi tiêu.</p>';
   if(keys.length>cap)h+='<p class="hint">Chỉ hiện '+cap+' mục gần nhất. Chọn một khách hàng hoặc đổi sang xem theo tháng/năm để xem số liệu cũ hơn.</p>';
+  h+=rfSec();
   return{title:"Payment History",sub:"Lịch sử khách chuyển khoản, ghi theo ngày bạn nhập thật",html:h};
 }
 function pctTxt(a,b){return b?(Math.round(a/b*1000)/10).toString().replace(".",",")+"%":"0%"}
